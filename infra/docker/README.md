@@ -1,8 +1,8 @@
 # Docker và deployment
 
-**Vị trí dự kiến; chưa có Compose/Dockerfile.**
+Cấu hình build backend nằm trong `Dockerfile`. [Compose](../../compose.yaml) ở thư mục gốc.
 
-Thiết kế triển khai gồm Compose, Dockerfiles và profile dev/demo/test; các cấu hình này chưa có trong repository. Backend: Gateway, Identity, Inventory, Booking, Payment; frontend, một PostgreSQL server với bốn DB/roles, RabbitMQ. Gateway là NestJS app riêng, không Nginx.
+Cấu hình khởi động và tạo credential dev/test được mô tả trong [hướng dẫn phát triển](../../docs/DEVELOPMENT.md). Backend: Gateway, Identity, Inventory, Booking, Payment; frontend, một PostgreSQL server với bốn DB/roles, RabbitMQ. Gateway là NestJS app riêng, không Nginx.
 
 Secrets lấy từ cấu hình local không commit. Volume bền khi thử restart; không reset dữ liệu mặc định. Ports DB/broker management chỉ profile dev. Test profile có hai Inventory instances và fault hooks bị cô lập.
 

@@ -1,6 +1,7 @@
 import { run, startupFailure } from '../../../../packages/technical/bootstrap';
 import { poolFor } from '../../../../packages/technical/db';
 import { startMessaging } from '../../../../packages/technical/messaging';
+import { startMetrics } from '../../../../packages/technical/metrics';
 import { closeInstructions, preparePayment } from '../data/attempts';
 import { providerSetup } from '../data/provider';
 import { Reconciler } from '../data/reconcile';
@@ -30,9 +31,11 @@ void run('payment', async server => {
   mountPayment(server, pool, provider);
   mountPaymentOperations(server, pool, !!providerApi);
   mountTestProvider(server, pool, provider);
+  const stopMetrics = startMetrics('payment', pool);
   return {
     ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && broker.ready(),
     close: async () => {
+      await stopMetrics();
       await Promise.all([broker.close(), reconcile?.close(), refunds?.close()]);
       await pool.end();
     },

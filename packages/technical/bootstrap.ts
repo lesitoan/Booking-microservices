@@ -23,6 +23,18 @@ export async function run(
   const server = express();
   server.disable('x-powered-by');
   server.use(correlation);
+  server.use((request, response, next) => {
+    const started = performance.now();
+    response.once('finish', () => {
+      if (request.path.startsWith('/health/')) return;
+      process.stdout.write(JSON.stringify({
+        service: name, event: 'HTTP', method: request.method,
+        correlationId: response.get('X-Correlation-Id'), outcome: response.statusCode,
+        durationMs: Number((performance.now() - started).toFixed(2)),
+      }) + '\n');
+    });
+    next();
+  });
   const raw = express.raw({ type: () => true, limit: '64kb', inflate: false });
   const json = express.json({ limit: '64kb', strict: true });
   server.use((request, response, next) => {
@@ -55,7 +67,7 @@ export async function run(
 }
 
 export function startupFailure(name: AppName, error: unknown): void {
-  const message = error instanceof Error && /^(Missing|Invalid) configuration [A-Z_]+$/.test(error.message)
+  const message = error instanceof Error && /^(Missing|Invalid) configuration [A-Z_][A-Z0-9_]*$/.test(error.message)
     ? error.message : 'Invalid configuration or startup dependency';
   process.stderr.write(JSON.stringify({ level: 'error', service: name, message }) + '\n');
   process.exit(1);

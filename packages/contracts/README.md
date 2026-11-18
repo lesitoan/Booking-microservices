@@ -1,6 +1,6 @@
 # Shared wire contracts
 
-**Vị trí dự kiến, chưa có schemas/generated code.**
+Package chứa schema HTTP, schema message và OpenAPI v1.
 
 - `openapi`: OpenAPI v1 public/internal được tách rõ security và routes.
 - `events`: JSON Schemas command/result envelope + payload versioned.

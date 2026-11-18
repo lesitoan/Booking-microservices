@@ -1,6 +1,6 @@
 # RabbitMQ infrastructure
 
-**Vị trí dự kiến, chưa có definitions/config.**
+`definitions.mjs` sinh topology và quyền từ cấu hình local. `rabbitmq.conf` nạp definitions khi broker khởi động.
 
 Thiết kế yêu cầu durable exchanges/queues, service credentials/permissions, persistent delivery, publisher confirms, manual ACK, retry queues và DLQ. Tên topology quy định ở [MESSAGES](../../docs/contracts/MESSAGES.md).
 

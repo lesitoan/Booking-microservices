@@ -4,6 +4,11 @@ x-backend: &backend
     context: .
     dockerfile: infra/docker/Dockerfile
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
   healthcheck:
     test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     interval: 5s
@@ -135,6 +140,7 @@ services:
       - payment
     environment:
       <<: *common
+      GATEWAY_STANDARD_RATE: ${GATEWAY_STANDARD_RATE:-false}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:3000"
 volumes:

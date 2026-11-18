@@ -6,6 +6,7 @@ import { actor } from '../../../../packages/technical/auth';
 import { transaction } from '../../../../packages/technical/db';
 import { parse, reply } from '../../../../packages/technical/http';
 import { idempotent, idempotencyKey, sendIdempotent } from '../../../../packages/technical/idempotency';
+import { delayBookingResponse } from '../../../../packages/technical/faults';
 import { bookingPath, Bookings } from '../data/bookings';
 
 export function mountBookings(server: Express, bookings: Bookings) {
@@ -17,6 +18,7 @@ export function mountBookings(server: Express, bookings: Bookings) {
     const result = await transaction(bookings.pool, db => idempotent(db, {
       actorId: user.id, operation: 'createBooking', key, correlationId,
     }, input, async () => ({ status: 202, data: await bookings.create(db, user.id, input.quoteId, correlationId) })));
+    await delayBookingResponse(bookings.pool, input.quoteId);
     sendIdempotent(response, result);
   });
   server.post(bookingPath + '/:id/pay', async (request, response) => {

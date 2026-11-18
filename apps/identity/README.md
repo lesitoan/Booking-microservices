@@ -1,6 +1,6 @@
 # Identity/Auth Service
 
-**Khung NestJS dự kiến, chưa có mã chạy.** Sở hữu `identity_db`.
+Ứng dụng NestJS. Sở hữu `identity_db`.
 
 Module: accounts, authentication, refresh sessions, service clients. Chỉ có hai role: Customer tự đăng ký, Admin seed cho cơ sở duy nhất. JWT ký bất đối xứng, refresh rotation, logout revoke refresh theo giới hạn SRS. Private key chỉ ở Identity, không đưa vào Git.
 

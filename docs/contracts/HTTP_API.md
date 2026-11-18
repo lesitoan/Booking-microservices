@@ -1,6 +1,6 @@
-# Hợp đồng HTTP dự kiến — v1
+# Hợp đồng HTTP — v1
 
-**Đặc tả thiết kế 0.3; chưa có server/OpenAPI thực thi.** Nghiệp vụ theo [SRS](../requirements/SRS.md). Contract này quy định route, quyền và semantics HTTP; schema thực thi phải khớp đặc tả, không suy ra trực tiếp từ ORM entity.
+**Đặc tả thiết kế 0.3.** [OpenAPI thực thi](../../packages/contracts/openapi/openapi.json) đi cùng mã backend. Nghiệp vụ theo [SRS](../requirements/SRS.md). Contract này quy định route, quyền và semantics HTTP; schema thực thi phải khớp đặc tả, không suy ra trực tiếp từ ORM entity.
 
 ## 1. Quy ước chung
 
@@ -212,6 +212,6 @@ Async business reject xuất hiện ở booking reason/Saga result, không retro
 
 ## 9. Health và giới hạn hợp đồng
 
-Mỗi app dự kiến `/health/live`, `/health/ready` phục vụ vận hành, không dùng cho business logic, không lộ connection string. Gateway có health riêng; không chuyển route tùy ý tới health nội bộ từ public.
+Mỗi app cung cấp `/health/live`, `/health/ready` phục vụ vận hành, không dùng cho business logic, không lộ connection string. Gateway có health riêng; không chuyển route tùy ý tới health nội bộ từ public.
 
 OpenAPI v1 sau khi triển khai phải có security, request/response schema, examples, status/error, idempotency semantics và pagination; test schema và backwards compatibility trước khi đổi. Hợp đồng SePay được adapter xử lý riêng theo tài liệu provider, không tự đổi payload provider thành public v1.

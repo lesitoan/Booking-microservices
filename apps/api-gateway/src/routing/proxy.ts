@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { configuredGatewayOriginList, profile, services, serviceUrl } from '../../../../packages/technical/config';
 import { ApiError } from '../../../../packages/technical/http';
+import { actor } from '../../../../packages/technical/auth';
 import { upstreamFor } from './routes';
 
 const forwardHeaders = ['content-type', 'idempotency-key', 'if-match', 'traceparent', 'authorization'];
@@ -11,9 +12,9 @@ const originHeaders = 'Authorization, Content-Type, Idempotency-Key, If-Match, X
 export function mountProxy(server: Express) {
   const urls = new Map(services.map(service => [service, serviceUrl(service)]));
   const origins = configuredGatewayOriginList();
-  const budget = profile() === 'test'
-    ? { auth: 500, write: 6000, read: 30000, webhook: 600 }
-    : { auth: 60, write: 500, read: 2400, webhook: 600 };
+  const budget = profile() === 'test' && process.env.GATEWAY_STANDARD_RATE !== 'true'
+    ? { auth: 500, session: 200, booking: 200, write: 6000, read: 30000, webhook: 600 }
+    : { auth: 10, session: 120, booking: 30, write: 500, read: 1800, webhook: 600 };
   const limits = new Map<string, { until: number; count: number }>();
   const sweep = setInterval(() => {
     const now = Date.now();
@@ -45,8 +46,12 @@ export function mountProxy(server: Express) {
     const service = upstreamFor(request.method, path);
     if (!service) return next();
     const sessionAuth = service === 'identity' && /^\/api\/v1\/auth\/(login|refresh|logout|register)$/.test(path);
-    const group = webhook ? 'webhook' : sessionAuth ? 'auth' : request.method === 'GET' ? 'read' : 'write';
-    const key = (request.socket.remoteAddress ?? 'unknown') + ':' + group;
+    const entryAuth = sessionAuth && /\/(login|register)$/.test(path);
+    const bookingMutation = service === 'booking' && request.method === 'POST' && path.startsWith('/api/v1/bookings');
+    const group = webhook ? 'webhook' : entryAuth ? 'auth' : sessionAuth ? 'session' :
+      bookingMutation ? 'booking' : request.method === 'GET' ? 'read' : 'write';
+    const principal = bookingMutation ? await actor(request) : undefined;
+    const key = (principal?.id ?? request.socket.remoteAddress ?? 'unknown') + ':' + group;
     const now = Date.now();
     let bucket = limits.get(key);
     if (!bucket || bucket.until <= now) {

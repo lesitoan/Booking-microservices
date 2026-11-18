@@ -16,7 +16,7 @@
 | Provider | SePay bank-transfer sandbox, adapter trong Payment; test adapter gây lỗi riêng |
 | Discovery | Service names trong Docker network; không hard-code IP |
 | Persistence | TypeORM + PostgreSQL driver, migration rõ ràng; đường reservation dùng transaction/SQL có kiểm soát |
-| Công cụ dự kiến | pnpm workspace, Jest/Supertest, integration DB/broker thật, Playwright nếu cần E2E UI, k6 cho tải |
+| Công cụ backend | pnpm workspace, Node test runner, integration với PostgreSQL/RabbitMQ thật và driver benchmark trong `tests/load` |
 
 Kiến trúc tổng thể là Microservices; nội bộ bốn service nghiệp vụ áp dụng các nguyên tắc Clean/Hexagonal với entrypoints/core/data, domain model và ports/adapters. Gateway tổ chức theo routing/policies, không cần domain layer. CQRS hoặc một kiến trúc khác nhau cho từng service chưa thuộc thiết kế này. Phiên bản dependency và lockfile phải được cung cấp khi triển khai; không dùng provider simulator thường trực, provider_sim_db, Redis lock hoặc workflow engine trong P0.
 
@@ -107,7 +107,7 @@ tools/{sepay-spike,test-adapter}/
 docs/{requirements,architecture,contracts,adr,test-reports}/
 ```
 
-Bốn backend nghiệp vụ có cùng bộ tầng như Payment trong cây trên, nhưng domain/module riêng. Thư mục đã tạo hiện chỉ là vị trí giữ chỗ với README/.gitkeep; chưa có class, executable hoặc package workspace.
+Bốn backend nghiệp vụ cùng tổ chức theo `entrypoints/core/data/bootstrap`, có package workspace và migration riêng. Domain và các adapter thuộc từng service.
 
 ### 5.1. Quy tắc phụ thuộc
 
@@ -292,7 +292,7 @@ SePay sandbox VietinBank đã qua thử nhận tiền/tiền ra/refund terminal/
 
 ## 10. Vận hành, bảo mật và deployment
 
-| Thành phần | Cách triển khai local dự kiến |
+| Thành phần | Cách triển khai local |
 | --- | --- |
 | Gateway | Public application port; HTTPS ở cấu hình demo public, chỉ route allowlist |
 | Frontend | Một SPA; cùng site/API origin khi demo để đơn giản cookie/CORS |
@@ -329,7 +329,7 @@ Các chủ đề trong tài liệu học như SOAP, GraphQL, gRPC, ESB hoặc re
 
 ## 12. Trạng thái và khả năng kiểm chứng
 
-Repository chứa đặc tả và khung thư mục, chưa có bootstrap/migration/Compose ứng dụng. Các yêu cầu trong [ACCEPTANCE](../requirements/ACCEPTANCE.md) phải được kiểm chứng khi implementation tồn tại. Chỉ SePay spike có mã thử độc lập và bằng chứng giới hạn theo tài khoản; không đánh dấu các flow ứng dụng đã hoạt động từ kết quả spike.
+Backend có bootstrap, migration và Compose cho dev/test. [Hướng dẫn chạy](../DEVELOPMENT.md) mô tả setup. [Báo cáo API](../API_ACCEPTANCE_REPORT.md) ghi kết quả PostgreSQL/RabbitMQ, SePay Test Mode và benchmark.
 
 ## 13. Bản đồ hồ sơ arc42 cần hoàn thiện cùng triển khai
 

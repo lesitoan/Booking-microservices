@@ -35,6 +35,8 @@ export function errorResponse(
     problem = error;
   } else if (typeof error === 'object' && error && 'type' in error && error.type === 'entity.too.large') {
     problem = new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds the size limit.');
+  } else if (typeof error === 'object' && error && 'type' in error && error.type === 'encoding.unsupported') {
+    problem = new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Request content encoding is not supported.');
   } else if (typeof error === 'object' && error && 'type' in error && error.type === 'entity.parse.failed') {
     problem = new ApiError(400, 'INVALID_JSON', 'Request body is not valid JSON.');
   } else {

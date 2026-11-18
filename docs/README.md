@@ -2,7 +2,7 @@
 
 Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách sạn/homestay duy nhất. Hai role đăng nhập là Customer và Admin. Kiến trúc gồm API Gateway riêng, bốn service nghiệp vụ, React, PostgreSQL và RabbitMQ; thanh toán dùng SePay sandbox.
 
-**Phiên bản thiết kế: 0.3.** Đây là đặc tả cho ứng dụng dự kiến. Trạng thái triển khai và kiểm chứng được mô tả trong [README dự án](../README.md).
+**Phiên bản thiết kế 0.3.** [Hướng dẫn chạy API](DEVELOPMENT.md) mô tả cấu hình dev và test. [Báo cáo nghiệm thu](API_ACCEPTANCE_REPORT.md) ghi ca đã chạy và số đo.
 
 ## Thứ tự đọc
 
@@ -16,6 +16,8 @@ Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách
 | [Messages](contracts/MESSAGES.md) | Commands/results, Saga, deadline và delivery semantics? |
 | [Nghiệm thu](requirements/ACCEPTANCE.md) | Bằng chứng nào chứng minh yêu cầu đã đạt? |
 | [Checklist triển khai API](API_TASKS.md) | Cần hoàn thành những bước nào từ khởi tạo backend đến bàn giao API? |
+| [OpenAPI](../packages/contracts/openapi/openapi.json) | Đọc schema thực thi và gọi thử các operation |
+| [Báo cáo nghiệm thu API](API_ACCEPTANCE_REPORT.md) | Các ca đã chạy, giới hạn và benchmark |
 | [ADR](adr/README.md) | Vì sao lựa chọn kiến trúc này và chấp nhận đánh đổi nào? |
 
 ## Nguồn quy định và cách đọc trạng thái

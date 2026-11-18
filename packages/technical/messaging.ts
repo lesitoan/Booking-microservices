@@ -6,7 +6,7 @@ import { decode, routeFor, type Message, type MessageType, type Payload } from '
 import { brokerConnection, brokerUrl } from './broker';
 import { transaction } from './db';
 import { fingerprint } from './idempotency';
-import { checkpoint } from './faults';
+import { checkpoint, failBeforeConsume, paused } from './faults';
 
 type Worker = 'inventory' | 'payment' | 'booking';
 type Handler = (db: PoolClient, message: Message) => Promise<string[]>;
@@ -113,6 +113,10 @@ async function relay(pool: Pool, publisher: Publisher, worker: Worker): Promise<
   await Promise.allSettled(rows.map(async row => {
     const route = routeFor(row.envelope.type);
     if (route.producer !== worker) throw Error('Outbox service mismatch');
+    if (row.envelope.payload.bookingId && await paused(pool, 'PAUSE_OUTBOX', row.envelope.type, row.envelope.payload.bookingId)) {
+      await releaseLease(pool, row.id, leaseId, false);
+      return;
+    }
     try {
       await publisher.publish(route.exchange, route.key, Buffer.from(JSON.stringify(row.envelope)));
     } catch {
@@ -173,6 +177,7 @@ export function startMessaging(worker: Worker, pool: Pool, handler: Handler) {
           }
           if (message && !failure) {
             try {
+              await failBeforeConsume(pool, message);
               await consume(pool, message, handler);
               await checkpoint(pool, 'AFTER_CONSUMER_COMMIT', message);
             } catch (error) {

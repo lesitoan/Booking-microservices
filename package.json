@@ -9,7 +9,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm build && node --test dist/tests",
+    "test": "pnpm build && node --test dist/tests/contracts/contracts.test.js",
+    "openapi": "pnpm build && node dist/packages/contracts/openapi/generate.js",
     "migrate": "node dist/infra/postgres/migrate.js",
     "infra:env": "node infra/docker/prepare-env.mjs",
     "test:integration": "node --env-file=.env.booking-test --test tests/integration/backend.e2e.cjs",

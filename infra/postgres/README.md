@@ -1,6 +1,6 @@
 # PostgreSQL infrastructure
 
-**Vị trí dự kiến, chưa có SQL/bootstrap.**
+`init.sh` tạo database và role. `migrate.ts` chạy migration của từng service.
 
 Thiết kế: `identity_db`, `inventory_db`, `booking_db`, `payment_db`; app role riêng, không quyền DB khác. Migration nghiệp vụ nằm trong app sở hữu, không một script trung tâm tự sửa bốn schema tùy ý.
 

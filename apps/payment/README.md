@@ -1,6 +1,6 @@
 # Payment Service
 
-**Khung NestJS dự kiến, chưa có mã chạy.** Sở hữu `payment_db`.
+Ứng dụng NestJS. Sở hữu `payment_db`.
 
 Module: attempts, transfer instructions, receipts/allocation, provider aliases, reconciliation, refunds và review. SePayTransferAdapter dùng bank-transfer Webhooks/API v2 sandbox; test adapter riêng tạo decline/fault có kiểm soát.
 

@@ -1,6 +1,6 @@
 # Booking Service và Saga
 
-**Khung NestJS dự kiến, chưa có mã chạy.** Sở hữu `booking_db`; Saga nằm trong ứng dụng này theo thiết kế hiện hành, không tách app/DB riêng.
+Ứng dụng NestJS. Sở hữu `booking_db`; Saga nằm trong ứng dụng này theo thiết kế hiện hành, không tách app/DB riêng.
 
 Module: booking lifecycle, saga coordinator, steps, late-payment recovery workflows, idempotency và operations view. Điều phối Hold/PreparePayment/Confirm/Release/Refund bằng RabbitMQ; REST nội bộ chỉ đọc trusted quote/trạng thái.
 

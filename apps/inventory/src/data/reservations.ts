@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { Message, Payload } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
+import { paused } from '../../../../packages/technical/faults';
 import { enqueue, result } from '../../../../packages/technical/messaging';
 import { type Quote } from '../core/catalog';
 import { expired, holdSeconds } from '../core/reservation';
@@ -89,6 +90,7 @@ export class Reservations {
       "SELECT room_id FROM reservations WHERE state='HELD' AND expires_at <= clock_timestamp() GROUP BY room_id ORDER BY min(expires_at) LIMIT 30",
     );
     for (const { room_id } of rows) {
+      if (await paused(this.pool, 'PAUSE_EXPIRY', 'ReservationExpired.v1', room_id)) continue;
       await transaction(this.pool, async db => {
         await lockRoom(db, room_id);
         await closeExpired(db, room_id, await now(db));

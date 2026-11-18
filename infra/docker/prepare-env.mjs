@@ -3,13 +3,15 @@ import { writeFileSync } from 'node:fs';
 import { definitions } from '../rabbitmq/definitions.mjs';
 
 const mode = process.argv[2] ?? 'dev';
-if (!['dev', 'test'].includes(mode)) throw Error('Use dev or test.');
+if (!['dev', 'test', 'benchmark'].includes(mode)) throw Error('Use dev, test, or benchmark.');
+const profile = mode === 'dev' ? 'dev' : 'test';
 const config = new Map();
 const secret = () => randomBytes(32).toString('hex');
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-config.set('APP_PROFILE', mode);
+config.set('APP_PROFILE', profile);
 config.set('COMPOSE_PROJECT_NAME', 'booking-' + mode);
-config.set('GATEWAY_PORT', mode === 'test' ? '18080' : '8080');
+if (mode === 'benchmark') config.set('GATEWAY_STANDARD_RATE', 'true');
+config.set('GATEWAY_PORT', mode === 'benchmark' ? '18081' : mode === 'test' ? '18080' : '8080');
 config.set('CORS_ORIGINS', 'http://localhost:5173,http://localhost:' + config.get('GATEWAY_PORT'));
 config.set('POSTGRES_PASSWORD', secret());
 config.set('RABBITMQ_ADMIN_PASSWORD', secret());
@@ -20,8 +22,8 @@ config.set('DEMO_ADMIN_PASSWORD', secret());
 config.set('DEMO_CUSTOMER_EMAIL', 'customer@example.test');
 config.set('DEMO_CUSTOMER_PASSWORD', secret());
 config.set('BOOKING_SERVICE_SECRET', secret());
-config.set('PAYMENT_ADAPTER', mode === 'test' ? 'test' : 'disabled');
-if (mode === 'test') config.set('TEST_WEBHOOK_KEY', secret());
+config.set('PAYMENT_ADAPTER', profile === 'test' ? 'test' : 'disabled');
+if (profile === 'test') config.set('TEST_WEBHOOK_KEY', secret());
 
 for (const service of ['identity', 'inventory', 'booking', 'payment']) {
   const name = service.toUpperCase();
@@ -37,7 +39,7 @@ for (const service of ['identity', 'inventory', 'booking', 'payment']) {
     config.set(name + '_BROKER_URL', 'amqp://' + service + ':' + brokerPassword + '@rabbitmq:5672/booking');
   }
 }
-const path = mode === 'test' ? '.env.booking-test' : '.env.booking';
+const path = mode === 'dev' ? '.env.booking' : '.env.booking-' + mode;
 const definitionsPath = path + '-rabbitmq.json';
 config.set('RABBITMQ_DEFINITIONS_FILE', './' + definitionsPath);
 writeFileSync(path, Array.from(config, ([k, v]) => k + '=' + v).join('\n') + '\n', {

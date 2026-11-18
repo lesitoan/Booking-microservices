@@ -93,7 +93,12 @@ export class Bookings {
   }
 
   async create(db: PoolClient, owner: string, quoteId: string, requestId: string) {
+    const started = performance.now();
     const snapshot = await this.participants.quote(quoteId, owner, requestId);
+    process.stdout.write(JSON.stringify({
+      level: 'info', service: 'booking', event: 'QUOTE_DEPENDENCY', correlationId: requestId,
+      durationMs: Number((performance.now() - started).toFixed(2)), outcome: 'OK',
+    }) + '\n');
     const id = randomUUID();
     const sagaId = randomUUID();
     const reservationId = randomUUID();
@@ -235,8 +240,9 @@ export class Bookings {
     const refunds = await issueRefunds(db, booking, saga);
     if (refunds.length) return refunds;
     if (saga.state === 'COMPENSATING' && booking.reservation_proof && booking.instructions_closed && !booking.receipt_id) {
-      booking.state = 'CANCELLED';
-      saga.state = booking.reason_code === 'QUOTE_SNAPSHOT_MISMATCH' ? 'NEEDS_ATTENTION' : 'COMPENSATED';
+      const mismatch = booking.reason_code === 'QUOTE_SNAPSHOT_MISMATCH';
+      booking.state = mismatch ? 'MANUAL_REVIEW' : 'CANCELLED';
+      saga.state = mismatch ? 'NEEDS_ATTENTION' : 'COMPENSATED';
     }
     return [];
   }

@@ -280,9 +280,9 @@ test('Booking protects a date interval while allowing adjacent dates and another
 });
 
 
-async function createTestBooking() {
+async function createTestBooking(principal) {
   const admin = await loginAs('ADMIN');
-  const customer = await loginAs('CUSTOMER');
+  const customer = principal ?? await loginAs('CUSTOMER');
   const room = await request('POST', api + '/admin/rooms', {
     token: admin, body: { code: 'P-' + randomUUID().slice(0, 12), capacity: 2, basePrice: '550000' },
     headers: { 'Idempotency-Key': randomUUID() },
@@ -292,9 +292,13 @@ async function createTestBooking() {
     token: customer, body: { roomId: room.body.data.id, checkIn: dateAfter(51), checkOut: dateAfter(52), guestCount: 1 },
   });
   assert.equal(quote.status, 201);
+  const correlationId = randomUUID();
+  const started = performance.now();
   const made = await request('POST', api + '/bookings', {
-    token: customer, body: { quoteId: quote.body.data.quoteId }, headers: { 'Idempotency-Key': randomUUID() },
+    token: customer, body: { quoteId: quote.body.data.quoteId },
+    headers: { 'Idempotency-Key': randomUUID(), 'X-Correlation-Id': correlationId },
   });
+  const mutationMs = performance.now() - started;
   assert.equal(made.status, 202);
   const { statusUrl } = made.body.data;
   const read = () => request('GET', statusUrl, { token: customer });
@@ -302,7 +306,7 @@ async function createTestBooking() {
   const mutate = (action, key = randomUUID()) => request('POST', statusUrl + '/' + action, {
     token: customer, headers: { 'Idempotency-Key': key },
   });
-  return { admin, customer, read, mutate, roomId: room.body.data.id, statusUrl };
+  return { admin, customer, read, mutate, roomId: room.body.data.id, statusUrl, mutationMs, correlationId };
 }
 
 function sandboxFixture(instruction, changes = {}) {
@@ -434,7 +438,7 @@ test('A deterministic decline compensates both services and frees the room', asy
   assert.equal(quote.status, 201);
 });
 
-test('Late receipt reconciles and refunds once despite losing the first provider response', { timeout: 45000 }, async () => {
+test('Late receipt reconciles and refunds once despite losing the first provider response', { timeout: 60000 }, async () => {
   const booking = await createTestBooking();
   const pay = await booking.mutate('pay');
   const attempt = await waitForPayment(pay.body.data.statusUrl, booking.customer);
@@ -460,8 +464,14 @@ pool.query("UPDATE reservations SET expires_at=clock_timestamp()-interval '1 sec
   const first = await check();
   assert.equal(first.status, 202);
   assert.equal((await check()).body.data.jobId, first.body.data.jobId);
-  const final = await pollBooking(booking.read, ['CANCELLED'], 36000);
-  assert.equal(final.confirmedAt, null);
+  await retryReading(() => queryWorker('payment',
+    "SELECT p.state,p.tries FROM payment_refunds p JOIN receipts r ON r.id=p.receipt_id WHERE r.api_transaction_id=$1",
+    fixtureId), state => state?.state === 'UNKNOWN' && state.tries === 1,15000);
+  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','payment'],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  const final = await retryReading(booking.read, outcome => outcome.body.data?.state === 'CANCELLED',36000);
+  assert.equal(final.body.data.confirmedAt, null);
   const refunds = await request('GET', api + '/admin/payments/refunds?state=SUCCEEDED', { token: booking.admin });
   assert.equal(refunds.status, 200);
   const refund = refunds.body.data.find(item => item.bookingId === closed.bookingId);
@@ -482,12 +492,12 @@ pool.query('SELECT count(*)::int AS rows,max(calls) AS calls FROM test_provider_
 });
 
 
-function armFault(service, point, type, bookingId) {
+function armFault(service, point, type, bookingId, remaining = 1) {
   return container(service, `
 const db = new (require('pg').Pool)({connectionString:process.env[process.argv[1].toUpperCase()+'_DATABASE_URL']});
-db.query('INSERT INTO test_runtime_faults(point,message_type,booking_id) VALUES ($1,$2,$3)',process.argv.slice(2))
+db.query('INSERT INTO test_runtime_faults(point,message_type,booking_id,remaining) VALUES ($1,$2,$3,$4)',process.argv.slice(2))
  .then(r=>console.log(r.rowCount)).catch(error=>{console.error(error.code);process.exitCode=1;}).finally(()=>db.end());
-`, service, point, type, bookingId);
+`, service, point, type, bookingId, String(remaining));
 }
 
 function queryWorker(service, sql, ...params) {
@@ -555,4 +565,560 @@ test('A broker outage leaves the accepted payment request in the durable outbox'
     result => result.status===200 && Boolean(result.body.data.instruction),30000,
   );
   assert.equal((await booking.read()).body.data.state,'PAYMENT_PROCESSING');
+});
+
+
+if (process.env.RUN_PAYMENT_BENCHMARK === '1') {
+  test('Capture async confirmation and HTTP mutation percentiles at 10 principals', { timeout: 25000 }, async () => {
+    const local = await Promise.all(Array.from({ length: 10 }, async () => {
+      const email = randomUUID() + '@example.test';
+      assert.equal((await request('POST', api + '/auth/register', { body: { email, displayName: 'Benchmark Customer', password } })).status, 201);
+      const credentials = await request('POST', api + '/auth/login', { body: { email, password } });
+      assert.equal(credentials.status, 200);
+      return createTestBooking(credentials.body.data.accessToken);
+    }));
+    const attempts = await Promise.all(local.map(async booking => {
+      const started = performance.now();
+      const pay = await booking.mutate('pay');
+      const payMs = performance.now() - started;
+      assert.equal(pay.status, 202);
+      const data = await waitForPayment(pay.body.data.statusUrl, booking.customer);
+      return { ...data, payMs };
+    }));
+    const expected = await Promise.all(attempts.map(attempt => webhook(sandboxFixture(attempt.instruction))));
+    assert.ok(expected.every(entry => entry.status === 201 && entry.body.success));
+    const settled = await Promise.all(local.map(item => pollBooking(item.read, ['CONFIRMED'])));
+    const ids = settled.map(item => item.bookingId).join(',');
+    const { entries: receivedAt } = queryWorker('payment',
+      "SELECT jsonb_object_agg(i.booking_id,r.observed_at) AS entries FROM payment_attempt_intents i JOIN receipt_allocations a ON a.attempt_id=i.id JOIN receipts r ON r.id=a.receipt_id WHERE i.booking_id=ANY(string_to_array($1,',')::uuid[])",
+      ids);
+    const { entries: confirmedAt } = queryWorker('booking',
+      "SELECT jsonb_object_agg(id,updated_at) AS entries FROM bookings WHERE id=ANY(string_to_array($1,',')::uuid[]) AND state='CONFIRMED'",
+      ids);
+    const logs = execFileSync('docker',['compose','--env-file','.env.booking-test','logs','--no-log-prefix','--no-color','--tail','5000','booking'],{
+      encoding:'utf8',maxBuffer:2*1024*1024,
+    }).split('\n').flatMap(line => {
+      try {
+        const record = JSON.parse(line);
+        return record.event === 'QUOTE_DEPENDENCY' ? [record] : [];
+      } catch { return []; }
+    });
+    const samples = local.map((entry,index) => {
+      const bookingId = attempts[index].bookingId;
+      const quoteDependency = logs.find(record => record.correlationId === entry.correlationId)?.durationMs;
+      assert.equal(typeof quoteDependency, 'number');
+      const confirmationMs = Date.parse(confirmedAt[bookingId]) - Date.parse(receivedAt[bookingId]);
+      assert.ok(confirmationMs >= 0);
+      return { bookingMs:entry.mutationMs, payMs:attempts[index].payMs, confirmationMs, quoteDependency };
+    });
+    const describe = name => {
+      const values = samples.map(sample => sample[name]).sort((a,b)=>a-b);
+      const p = q => Number(values[Math.ceil(values.length*q)-1].toFixed(3));
+      return { p50:p(.5),p95:p(.95),p99:p(.99) };
+    };
+    const report = Object.fromEntries(Object.keys(samples[0]).map(name => [name,describe(name)]));
+    const fs = require('node:fs');
+    fs.mkdirSync('test-results',{ recursive:true });
+    fs.writeFileSync('test-results/async-latency.json',JSON.stringify({ report,samples },null,2)+'\n');
+    console.log(JSON.stringify(report));
+    assert.ok(report.confirmationMs.p95 <= 5000);
+    assert.ok(report.bookingMs.p95 <= 1000);
+    assert.ok(report.payMs.p95 <= 1000);
+  });
+}
+
+
+test('A cancelled pending hold stays closed when delayed Hold and Prepare arrive', { timeout: 50000 }, async () => {
+  const token = await loginAs('CUSTOMER');
+  const admin = await loginAs('ADMIN');
+  const label = 'X-' + randomUUID().slice(0,12);
+  const created = await request('POST',api+'/admin/rooms',{
+    token:admin,body:{code:label,capacity:2,basePrice:'10000'},headers:{'Idempotency-Key':randomUUID()},
+  });
+  assert.equal(created.status,201);
+  const roomId = created.body.data.id;
+  const price = await request('POST',api+'/quotes',{token,body:{roomId,checkIn:dateAfter(80),checkOut:dateAfter(81),guestCount:1}});
+  assert.equal(price.status,201);
+  const docker = (...args) => execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  let statusUrl, bookingId;
+  docker('stop','-t','1','rabbitmq');
+  try {
+    const accepted = await request('POST',api+'/bookings',{
+      token,body:{quoteId:price.body.data.quoteId},headers:{'Idempotency-Key':randomUUID()},
+    });
+    assert.equal(accepted.status,202);
+    ({ statusUrl,bookingId } = accepted.body.data);
+    const queued = queryWorker('booking',
+      "UPDATE outbox SET lease_until=clock_timestamp()+interval '60 seconds' WHERE sent_at IS NULL AND envelope->>'type'='HoldRoom.v1' AND envelope->'payload'->>'bookingId'=$1 RETURNING true AS deferred",
+      bookingId);
+    assert.equal(queued.deferred,true);
+    docker('restart','-t','1','booking');
+    await retryReading(()=>request('GET',statusUrl,{token}),result=>result.body.data?.state==='PENDING_HOLD',5000);
+    const cancel = await request('POST',statusUrl+'/cancel',{ token,headers:{'Idempotency-Key':randomUUID()} });
+    assert.equal(cancel.status,202);
+  } finally {
+    docker('start','rabbitmq');
+  }
+  const cancelled = await retryReading(() => request('GET',statusUrl,{ token }),res => res.body.data?.state === 'CANCELLED',30000);
+  assert.equal(cancelled.body.data.reasonCode,'CUSTOMER_CANCELLED');
+  const ids = queryWorker('booking',
+    'SELECT b.attempt_id,b.reservation_id,b.owner_id,s.id AS saga_id FROM bookings b JOIN booking_sagas s ON s.booking_id=b.id WHERE b.id=$1',bookingId);
+  const closed = queryWorker('inventory',
+    'SELECT i.state,count(r.id)::int AS reservations FROM reservation_intents i LEFT JOIN reservations r ON r.id=i.id WHERE i.id=$1 GROUP BY i.state',
+    ids.reservation_id);
+  assert.deepEqual(closed,{ state:'CLOSED',reservations:0 });
+
+  // Send an unexpired delayed Hold with the original payload and operation identity.
+  const deadline = new Date(Date.now()+60000).toISOString();
+  queryWorker('booking',
+    "UPDATE outbox SET lease_until=NULL,envelope=jsonb_set(envelope,'{deadline}',to_jsonb($2::text)) WHERE envelope->>'type'='HoldRoom.v1' AND envelope->'payload'->>'bookingId'=$1 RETURNING true AS sent",
+    bookingId,deadline);
+  const messageId = randomUUID();
+  queryWorker('booking','INSERT INTO outbox(id,envelope) VALUES ($1,$2) RETURNING true AS queued',messageId,JSON.stringify({
+    messageId, type:'PreparePayment.v1', schemaVersion:1, producer:'booking',occurredAt:new Date().toISOString(),
+    correlationId:ids.saga_id,operationKey:'prepare:'+ids.attempt_id,deadline,
+    payload:{bookingId,attemptId:ids.attempt_id,ownerId:ids.owner_id,reservationId:ids.reservation_id,
+      amount:'10000',currency:'VND',holdExpiresAt:deadline},
+  }));
+  await retryReading(() => queryWorker('booking',
+    "SELECT count(*)::int AS rejected FROM saga_steps WHERE saga_id=$1 AND kind IN ('RoomHoldRejected.v1','PaymentPreparationRejected.v1')",
+    ids.saga_id),res => res.rejected===2);
+  assert.equal(queryWorker('inventory',
+    "SELECT envelope->'payload'->>'reason' AS reason FROM outbox WHERE envelope->>'type'='RoomHoldRejected.v1' AND envelope->'payload'->>'bookingId'=$1",
+    bookingId).reason,'INTENT_CLOSED');
+  assert.equal(queryWorker('payment',
+    "SELECT envelope->'payload'->>'reason' AS reason FROM outbox WHERE envelope->>'type'='PaymentPreparationRejected.v1' AND envelope->'payload'->>'bookingId'=$1",
+    bookingId).reason,'ATTEMPT_CLOSED');
+  assert.equal((await request('GET',statusUrl,{token})).body.data.state,'CANCELLED');
+  assert.deepEqual(queryWorker('payment',
+    'SELECT instructions_closed,count(a.id)::int AS attempts FROM payment_attempt_intents i LEFT JOIN payment_attempts a ON a.id=i.id WHERE i.id=$1 GROUP BY i.instructions_closed',
+    ids.attempt_id),{ instructions_closed:true,attempts:0 });
+});
+
+
+function brokerQueueDepth(queue) {
+  const result = execFileSync('docker',['compose','--env-file','.env.booking-test','exec','-T',
+    'rabbitmq','rabbitmqctl','list_queues','-p','booking','name','messages','--formatter=json'],{ encoding:'utf8' });
+  const queues = JSON.parse(result.slice(result.indexOf('[')));
+  return Number(queues.find(item => item.name === queue).messages);
+}
+
+test('Invalid broker payload goes to DLQ without mutating Inventory', { timeout:20000 }, async () => {
+  const queueDepth = () => brokerQueueDepth('inventory.dlq.v1');
+  const before = queueDepth();
+  const outcome = container('booking', `
+(async()=>{
+ const conn=await require('amqplib').connect(process.env.BOOKING_BROKER_URL);
+ const channel=await conn.createConfirmChannel();
+ channel.publish('booking.commands.v1','inventory.HoldRoom.v1',Buffer.from('{"schemaVersion":9}'),{persistent:true,mandatory:true});
+ await channel.waitForConfirms();
+ await conn.close();
+ console.log('confirmed');
+})().catch(()=>{process.exitCode=1;});
+`);
+  assert.equal(outcome,'confirmed');
+  assert.equal(await retryReading(queueDepth, count => count===before+1,12000),before+1);
+});
+
+test('Gateway rejects oversized bodies and preserves an explicit Origin allowlist', async () => {
+  const rejected = await request('POST',api+'/auth/register',{
+    body:{ description:'x'.repeat(70000) },headers:{ Connection:'close' },
+  });
+  assert.equal(rejected.status,413);
+  const preflight = await fetch(base+api+'/quotes',{
+    method:'OPTIONS',headers:{ Origin:origin,'Access-Control-Request-Method':'POST' },
+  });
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin);
+  const external = await fetch(base+api+'/quotes',{
+    method:'OPTIONS',headers:{ Origin:'https://untrusted.example','Access-Control-Request-Method':'POST' },
+  });
+  assert.equal(external.status,403);
+  assert.equal(external.headers.get('Access-Control-Allow-Origin'),null);
+});
+
+test('Database and broker restart preserve booking data in named volumes', { timeout: 60000 }, async () => {
+  const fixture = await createTestBooking();
+  const first = (await fixture.read()).body.data;
+  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','2','postgres','rabbitmq'],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  await retryReading(() => request('GET','/health/ready'),res => res.status===200,30000);
+  const second = (await fixture.read()).body.data;
+  assert.equal(second.bookingId,first.bookingId);
+  assert.equal(second.reservationId,first.reservationId);
+  assert.equal(second.state,'AWAITING_PAYMENT');
+});
+
+
+test('Booking rejects expired and foreign quotes and atomically admits one same-key request', async () => {
+  const token = await loginAs('CUSTOMER');
+  const admin = await loginAs('ADMIN');
+  const created = await request('POST',api+'/admin/rooms',{
+    token:admin,body:{code:'Q-'+randomUUID().slice(0,12),capacity:2,basePrice:'10000'},
+    headers:{'Idempotency-Key':randomUUID()},
+  });
+  assert.equal(created.status,201);
+  const roomId = created.body.data.id;
+  const quote = () => request('POST',api+'/quotes',{token,body:{roomId,checkIn:dateAfter(100),checkOut:dateAfter(101),guestCount:1}});
+  const first = await quote();
+  assert.equal(first.status,201);
+  const email = randomUUID()+'@example.test';
+  assert.equal((await request('POST',api+'/auth/register',{body:{email,displayName:'Another Customer',password}})).status,201);
+  const login = await request('POST',api+'/auth/login',{body:{email,password}});
+  assert.equal(login.status,200);
+  const make = (quoteId,key,owner = token) => request('POST',api+'/bookings',{
+    token:owner,body:{quoteId},headers:{'Idempotency-Key':key},
+  });
+  assert.equal((await make(first.body.data.quoteId,randomUUID(),login.body.data.accessToken)).status,404);
+  assert.equal(queryWorker('inventory',
+    "UPDATE quotes SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1 RETURNING true AS expired",
+    first.body.data.quoteId).expired,true);
+  assert.equal((await make(first.body.data.quoteId,randomUUID())).body.error.code,'QUOTE_EXPIRED');
+
+  const second = await quote();
+  assert.equal(second.status,201);
+  const key=randomUUID(), quoteId=second.body.data.quoteId;
+  const results=await Promise.all(Array.from({length:6},()=>make(quoteId,key)));
+  const accepted=results.find(result=>result.status===202);
+  assert.ok(accepted);
+  for (const result of results) {
+    if (result.status===202) assert.deepEqual(result.body,accepted.body);
+    else assert.equal(result.body.error.code,'REQUEST_IN_PROGRESS');
+  }
+  assert.deepEqual((await make(quoteId,key)).body,accepted.body);
+  const held=await pollBooking(()=>request('GET',accepted.body.data.statusUrl,{token}),['AWAITING_PAYMENT']);
+  assert.equal(queryWorker('booking','SELECT count(*)::int AS bookings FROM bookings WHERE quote_id=$1',quoteId).bookings,1);
+  assert.equal(queryWorker('inventory','SELECT count(*)::int AS holds FROM reservations WHERE id=$1 AND state=\'HELD\'',held.reservationId).holds,1);
+});
+
+
+test('Admin cannot refund the allocation and cannot create a second refund after provider rejection', { timeout:35000 }, async () => {
+  const booking=await createTestBooking();
+  const accepted=await booking.mutate('pay');
+  const attempt=await waitForPayment(accepted.body.data.statusUrl,booking.customer);
+  assert.equal((await webhook(sandboxFixture(attempt.instruction))).body.success,true);
+  const confirmed=await pollBooking(booking.read,['CONFIRMED']);
+  const route=api+'/admin/payments';
+  const allocated=queryWorker('payment','SELECT receipt_id AS id FROM receipt_allocations WHERE attempt_id=$1',attempt.attemptId).id;
+  const refund=(id,token,key=randomUUID()) => request('POST',route+'/receipts/'+id+'/refund',{
+    token,body:{reason:'Verify bounded review refund'},headers:{'Idempotency-Key':key},
+  });
+  assert.equal((await refund(allocated,booking.admin)).body.error.code,'RECEIPT_NOT_REFUNDABLE');
+
+  const extra=sandboxFixture(attempt.instruction);
+  assert.equal((await webhook(extra)).body.success,false);
+  assert.equal(paymentFixture('/test/v1/payment/transactions',{fixtureId:randomUUID(),transfer:extra,refundOutcome:'rejected'}),201);
+  const reviews=await request('GET',route+'/reviews?state=OPEN',{token:booking.admin});
+  assert.equal(reviews.status,200);
+  const review=reviews.body.data.find(item=>item.attemptId===attempt.attemptId&&item.reason==='EXTRA_PAYMENT');
+  assert.ok(review);
+  assert.equal((await refund(review.receiptId,booking.customer)).status,403);
+  const scheduled=await request('POST',route+'/reconcile',{
+    token:booking.admin,body:{receiptId:review.receiptId,reason:'Resolve verified test transfer'},
+    headers:{'Idempotency-Key':randomUUID()},
+  });
+  assert.equal(scheduled.status,202);
+  await retryReading(()=>request('GET',route+'/receipts/'+review.receiptId,{token:booking.admin}),
+    result=>result.status===200&&result.body.data.mappingState==='MAPPED',10000);
+  const keys=[randomUUID(),randomUUID()];
+  const proposals=await Promise.all(keys.map(key=>refund(review.receiptId,booking.admin,key)));
+  const successIndex=proposals.findIndex(result=>result.status===202);
+  assert.ok(successIndex>=0);
+  const success=proposals[successIndex];
+  assert.equal(proposals.filter(result=>result.status===202).length,1);
+  assert.deepEqual((await refund(review.receiptId,booking.admin,keys[successIndex])).body,success.body);
+  const refundId=success.body.data.refundId;
+  const rejected=await retryReading(()=>request('GET',route+'/refunds/'+refundId,{token:booking.admin}),
+    result=>result.status===200&&result.body.data.state==='REJECTED',16000);
+  assert.equal(rejected.body.data.amount,attempt.amount);
+  assert.equal((await refund(review.receiptId,booking.admin)).body.error.code,'REFUND_REQUIRES_REVIEW');
+  const retry=await request('POST',route+'/refunds/'+refundId+'/retry',{
+    token:booking.admin,body:{reason:'Try terminal refund'},headers:{'Idempotency-Key':randomUUID()},
+  });
+  assert.equal(retry.body.error.code,'REFUND_REQUIRES_REVIEW');
+  assert.equal((await booking.read()).body.data.state,confirmed.state);
+});
+
+
+test('Admin Saga recovery verifies version and replays the original operation', async () => {
+  const booking=await createTestBooking();
+  const pay=await booking.mutate('pay');
+  const attempt=await waitForPayment(pay.body.data.statusUrl,booking.customer);
+  const detail=(await booking.read()).body.data;
+  const listed=await request('GET',api+'/admin/sagas?state=WAIT_PAYMENT',{token:booking.admin});
+  assert.equal(listed.status,200);
+  const saga=listed.body.data.find(row=>row.bookingId===detail.bookingId);
+  assert.ok(saga);
+  const route=api+'/admin/sagas/'+saga.sagaId;
+  const recover=(token,version,key=randomUUID())=>request('POST',route+'/recover',{
+    token,body:{reason:'Verify replay of outstanding PreparePayment',expectedVersion:version},headers:{'Idempotency-Key':key},
+  });
+  const current=(await request('GET',route,{token:booking.admin})).body.data;
+  assert.equal((await recover(booking.customer,current.version)).status,403);
+  assert.equal((await recover(booking.admin,current.version+99)).body.error.code,'VERSION_CONFLICT');
+  const key=randomUUID();
+  const replay=await recover(booking.admin,current.version,key);
+  // A PaymentReady result can update the version between the read and the first recovery request.
+  assert.ok([202,409].includes(replay.status));
+  const valid=replay.status===202 ? replay : await recover(booking.admin,(await request('GET',route,{token:booking.admin})).body.data.version,key);
+  assert.equal(valid.status,202);
+  assert.equal(valid.body.data.commandIds.length,1);
+  const data=(await request('GET',route,{token:booking.admin})).body.data;
+  assert.ok(data.timeline.some(item=>item.kind==='ADMIN_RECOVER'));
+  assert.equal(queryWorker('booking',
+    "SELECT count(DISTINCT envelope->>'operationKey')::int AS identities FROM outbox WHERE envelope->>'type'='PreparePayment.v1' AND envelope->'payload'->>'bookingId'=$1",
+    detail.bookingId).identities,1);
+  assert.equal(queryWorker('payment','SELECT count(*)::int AS attempts FROM payment_attempts WHERE id=$1',attempt.attemptId).attempts,1);
+});
+
+
+test('Ambiguous cross-source matching retains different receipts and opens review', { timeout:25000 }, async () => {
+  const booking=await createTestBooking();
+  const pay=await booking.mutate('pay');
+  const attempt=await waitForPayment(pay.body.data.statusUrl,booking.customer);
+  const original=sandboxFixture(attempt.instruction,{transferAmount:101});
+  const reusedReference=sandboxFixture(attempt.instruction,{referenceCode:original.referenceCode,transferAmount:102});
+  assert.equal((await webhook(original)).body.success,false);
+  assert.equal((await webhook(reusedReference)).body.success,false);
+  for(let index=0;index<2;index++) {
+    assert.equal(paymentFixture('/test/v1/payment/transactions',{fixtureId:randomUUID(),transfer:original}),201);
+  }
+  assert.equal((await request('POST',pay.body.data.statusUrl+'/check',{
+    token:booking.customer,headers:{'Idempotency-Key':randomUUID()},
+  })).status,202);
+  const findings=await retryReading(()=>queryWorker('payment',
+    "SELECT count(*)::int AS receipts,count(*) FILTER(WHERE mapping_state='ID_MAPPING_REVIEW')::int AS ambiguous FROM receipts WHERE attempt_id=$1 AND reference=$2",
+    attempt.attemptId,original.referenceCode),result=>result.receipts===4);
+  assert.deepEqual(findings,{receipts:4,ambiguous:3});
+  assert.equal((await booking.read()).body.data.state,'PAYMENT_PROCESSING');
+  assert.equal(queryWorker('payment','SELECT count(*)::int AS allocations FROM receipt_allocations WHERE attempt_id=$1',attempt.attemptId).allocations,0);
+});
+
+
+test('Inventory rejects an expired hold even when the expiry scan is paused', { timeout:35000 }, async () => {
+  const booking=await createTestBooking();
+  const held=(await booking.read()).body.data;
+  const pay=await booking.mutate('pay');
+  const attempt=await waitForPayment(pay.body.data.statusUrl,booking.customer);
+  assert.equal(armFault('inventory','PAUSE_EXPIRY','ReservationExpired.v1',booking.roomId),'1');
+  try {
+    assert.equal(queryWorker('inventory',
+      "UPDATE reservations SET expires_at=clock_timestamp() WHERE id=$1 AND state='HELD' RETURNING state",
+      held.reservationId).state,'HELD');
+    assert.deepEqual(queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',held.reservationId),{state:'HELD'});
+    const transfer=sandboxFixture(attempt.instruction);
+    assert.equal((await webhook(transfer)).body.success,true);
+    await pollBooking(booking.read,['REFUND_PENDING'],13000);
+    assert.equal(queryWorker('booking','SELECT state FROM booking_sagas WHERE booking_id=$1',held.bookingId).state,'WAIT_REFUND');
+    execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','booking'],{
+      encoding:'utf8',stdio:['ignore','pipe','pipe'],
+    });
+    await retryReading(booking.read,response=>response.body.data?.state==='REFUND_PENDING');
+    assert.equal(paymentFixture('/test/v1/payment/transactions',{fixtureId:randomUUID(),transfer}),201);
+    assert.equal((await request('POST',pay.body.data.statusUrl+'/check',{
+      token:booking.customer,headers:{'Idempotency-Key':randomUUID()},
+    })).status,202);
+    await retryReading(booking.read,response=>response.body.data?.state==='CANCELLED',18000);
+    assert.equal(queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',held.reservationId).state,'EXPIRED');
+    assert.equal(queryWorker('inventory',
+      "SELECT envelope->'payload'->>'reason' AS reason FROM outbox WHERE envelope->>'type'='ReservationConfirmationRejected.v1' AND envelope->'payload'->>'bookingId'=$1",
+      held.bookingId).reason,'HOLD_EXPIRED');
+    const fresh=await request('POST',api+'/quotes',{
+      token:booking.customer,body:{roomId:booking.roomId,checkIn:dateAfter(51),checkOut:dateAfter(52),guestCount:1},
+    });
+    assert.equal(fresh.status,201);
+  } finally {
+    queryWorker('inventory',
+      "UPDATE test_runtime_faults SET remaining=0 WHERE point='PAUSE_EXPIRY' AND booking_id=$1 RETURNING true AS released",booking.roomId);
+  }
+});
+
+test('A confirmed reservation is recovered from Inventory before its delayed result arrives', { timeout:17000 }, async () => {
+  const booking=await createTestBooking();
+  const item=(await booking.read()).body.data;
+  const pay=await booking.mutate('pay');
+  const attempt=await waitForPayment(pay.body.data.statusUrl,booking.customer);
+  assert.equal(armFault('inventory','PAUSE_OUTBOX','ReservationConfirmed.v1',item.bookingId),'1');
+  try {
+    assert.equal((await webhook(sandboxFixture(attempt.instruction))).body.success,true);
+    await retryReading(()=>queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',item.reservationId),
+      result=>result.state==='CONFIRMED',9000);
+    assert.equal(queryWorker('inventory',
+      "SELECT sent_at IS NULL AS delayed FROM outbox WHERE envelope->>'type'='ReservationConfirmed.v1' AND envelope->'payload'->>'bookingId'=$1",
+      item.bookingId).delayed,true);
+    assert.equal((await booking.read()).body.data.state,'CONFIRMING');
+    execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','booking'],{
+      encoding:'utf8',stdio:['ignore','pipe','pipe'],
+    });
+    await retryReading(booking.read,response=>response.body.data?.state==='CONFIRMING',5000);
+    const timer=queryWorker('booking',
+      "UPDATE booking_sagas SET step_deadline=clock_timestamp() WHERE booking_id=$1 AND state='WAIT_CONFIRM' RETURNING id",item.bookingId);
+    await pollBooking(booking.read,['CONFIRMED']);
+    assert.equal(queryWorker('booking','SELECT count(*)::int AS refunds FROM booking_recovery WHERE booking_id=$1',item.bookingId).refunds,0);
+    const view=await request('GET',api+'/admin/sagas/'+timer.id,{token:booking.admin});
+    assert.ok(view.body.data.timeline.some(entry=>entry.kind==='INVENTORY_CONFIRM_RECONCILED'));
+  } finally {
+    queryWorker('inventory',
+      "UPDATE test_runtime_faults SET remaining=0 WHERE point='PAUSE_OUTBOX' AND booking_id=$1 RETURNING true AS released",item.bookingId);
+  }
+});
+
+test('Compensation waits while Inventory is offline and resumes after it restarts', { timeout:35000 }, async () => {
+  const booking=await createTestBooking();
+  const id=(await booking.read()).body.data;
+  const docker=(...args)=>execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  docker('stop','-t','1','inventory');
+  try {
+    assert.ok([502,504].includes((await request('GET',api+'/property')).status));
+    assert.equal((await booking.mutate('cancel')).status,202);
+    await retryReading(()=>queryWorker('booking','SELECT instructions_closed FROM bookings WHERE id=$1',id.bookingId),
+      result=>result.instructions_closed,7000);
+    assert.equal((await booking.read()).body.data.state,'CANCELLING');
+  } finally {
+    docker('start','inventory');
+  }
+  await retryReading(booking.read,result=>result.body.data?.state==='CANCELLED',22000);
+  assert.equal(queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',id.reservationId).state,'RELEASED');
+});
+
+test('After a Gateway timeout, retrying the same key returns the committed booking', { timeout:18000 }, async () => {
+  const fixture=await createTestBooking();
+  const token=fixture.customer;
+  const quote=await request('POST',api+'/quotes',{
+    token,body:{roomId:fixture.roomId,checkIn:dateAfter(150),checkOut:dateAfter(151),guestCount:1},
+  });
+  assert.equal(quote.status,201);
+  const quoteId=quote.body.data.quoteId;
+  assert.equal(armFault('booking','AFTER_HTTP_COMMIT','CreateBooking',quoteId),'1');
+  const key=randomUUID();
+  const book=()=>request('POST',api+'/bookings',{token,body:{quoteId},headers:{'Idempotency-Key':key}});
+  const lost=await book();
+  assert.equal(lost.status,504);
+  const existing=queryWorker('booking','SELECT id FROM bookings WHERE quote_id=$1',quoteId);
+  const replay=await book();
+  assert.equal(replay.status,202);
+  assert.equal(replay.body.data.bookingId,existing.id);
+  const launches=queryWorker('booking',
+    "SELECT count(*)::int AS commands FROM outbox WHERE envelope->>'type'='HoldRoom.v1' AND envelope->'payload'->>'bookingId'=$1",existing.id);
+  assert.equal(launches.commands,1);
+});
+
+
+test('Booking cannot be held by competing contained or partially overlapping ranges', async () => {
+  const booking=await createTestBooking();
+  const token=booking.customer;
+  const stays=[[120,124],[121,122],[121,125],[120,124]];
+  const quotes=await Promise.all(stays.map(([from,to])=>request('POST',api+'/quotes',{
+    token,body:{roomId:booking.roomId,checkIn:dateAfter(from),checkOut:dateAfter(to),guestCount:1},
+  })));
+  assert.ok(quotes.every(result=>result.status===201));
+  const accepted=await Promise.all(quotes.map(item=>request('POST',api+'/bookings',{
+    token,body:{quoteId:item.body.data.quoteId},headers:{'Idempotency-Key':randomUUID()},
+  })));
+  assert.ok(accepted.every(item=>item.status===202));
+  const settled=await Promise.all(accepted.map(item=>pollBooking(
+    ()=>request('GET',item.body.data.statusUrl,{token}),['AWAITING_PAYMENT','FAILED'])));
+  assert.equal(settled.filter(item=>item.state==='AWAITING_PAYMENT').length,1);
+  assert.equal(settled.filter(item=>item.reasonCode==='ROOM_UNAVAILABLE').length,3);
+});
+
+test('Owner service rejects tokens with an invalid algorithm, issuer, audience, signature or expiry', async () => {
+  const { SignJWT }=await import('jose');
+  const { createPrivateKey,generateKeyPairSync }=require('node:crypto');
+  const canonical=(await request('GET',api+'/auth/.well-known/jwks.json')).body.keys[0];
+  const privateKey=createPrivateKey(Buffer.from(process.env.IDENTITY_SIGNING_KEY_B64,'base64'));
+  const other=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey;
+  const encode=(options={})=>new SignJWT({kind:'user',role:'ADMIN'})
+    .setProtectedHeader({alg:options.alg ?? 'RS256',kid:canonical.kid})
+    .setIssuer(options.issuer ?? process.env.JWT_ISSUER).setAudience(options.audience ?? 'booking-api')
+    .setSubject(randomUUID()).setIssuedAt().setExpirationTime(options.expires ?? '2m')
+    .sign(options.key ?? privateKey);
+  for (const options of [
+    {issuer:'another-identity'},{audience:'internal-only'},{expires:Math.floor(Date.now()/1000)-30},
+    {key:other},{alg:'HS256',key:Buffer.from(randomUUID())},
+  ]) {
+    const token=await encode(options);
+    const response=await request('GET',api+'/admin/property',{token});
+    assert.equal(response.status,401);
+    assert.equal(response.body.error.code,'TOKEN_INVALID');
+  }
+});
+
+test('Retry exhausts its budget and Admin can replay the same operation key', { timeout:45000 }, async () => {
+  const booking=await createTestBooking();
+  const detail=(await booking.read()).body.data;
+  const count=brokerQueueDepth('payment.dlq.v1');
+  assert.equal(armFault('payment','BEFORE_CONSUMER_COMMIT','PreparePayment.v1',detail.bookingId,4),'1');
+  const pay=await booking.mutate('pay');
+  assert.equal(pay.status,202);
+  await retryReading(()=>brokerQueueDepth('payment.dlq.v1'),before=>before===count+1,30000);
+  assert.deepEqual(queryWorker('payment',
+    "SELECT remaining FROM test_runtime_faults WHERE point='BEFORE_CONSUMER_COMMIT' AND booking_id=$1",detail.bookingId),{remaining:0});
+  assert.equal(queryWorker('payment','SELECT count(*)::int AS attempts FROM payment_attempts WHERE id=$1',pay.body.data.attemptId).attempts,0);
+  const list=await request('GET',api+'/admin/sagas?state=WAIT_PAYMENT',{token:booking.admin});
+  const saga=list.body.data.find(item=>item.bookingId===detail.bookingId);
+  assert.ok(saga);
+  const recovered=await request('POST',api+'/admin/sagas/'+saga.sagaId+'/recover',{
+    token:booking.admin,body:{reason:'Exhausted prepare retries',expectedVersion:saga.version},
+    headers:{'Idempotency-Key':randomUUID()},
+  });
+  assert.equal(recovered.status,202);
+  assert.ok((await waitForPayment(pay.body.data.statusUrl,booking.customer)).instruction);
+  assert.deepEqual(queryWorker('booking',
+    "SELECT count(DISTINCT envelope->>'operationKey')::int AS identities,count(*)::int AS commands FROM outbox WHERE envelope->>'type'='PreparePayment.v1' AND envelope->'payload'->>'bookingId'=$1",detail.bookingId),
+  {identities:1,commands:2});
+});
+
+
+test('A simultaneous pay/cancel race accepts exactly one mutation', async () => {
+  const booking=await createTestBooking();
+  const statuses=await Promise.all([booking.mutate('pay'),booking.mutate('cancel')]);
+  assert.deepEqual(statuses.map(result=>result.status).sort(),[202,409]);
+  const winner=statuses[0].status===202 ? 'PAYMENT_PROCESSING' : 'CANCELLED';
+  await pollBooking(booking.read,[winner]);
+});
+
+
+test('Competing confirm and release commands serialize at Inventory', { timeout:35000 }, async () => {
+  const round=async ()=>{
+    const booking=await createTestBooking();
+    const held=(await booking.read()).body.data;
+    const pay=await booking.mutate('pay');
+    const attempt=await waitForPayment(pay.body.data.statusUrl,booking.customer);
+    assert.equal(armFault('booking','PAUSE_OUTBOX','ConfirmReservation.v1',held.bookingId),'1');
+    assert.equal((await webhook(sandboxFixture(attempt.instruction))).body.success,true);
+    await pollBooking(booking.read,['CONFIRMING']);
+    const data=queryWorker('booking',
+      'SELECT b.quote_id,b.room_id,s.id AS saga_id FROM bookings b JOIN booking_sagas s ON s.booking_id=b.id WHERE b.id=$1',held.bookingId);
+    const messageId=randomUUID();
+    const delayed={
+      messageId,type:'ReleaseReservation.v1',schemaVersion:1,producer:'booking',
+      occurredAt:new Date().toISOString(),correlationId:data.saga_id,
+      operationKey:'release:'+held.reservationId,payload:{
+        bookingId:held.bookingId,reservationId:held.reservationId,roomId:data.room_id,
+        quoteId:data.quote_id,reason:'CONFIRM_REJECTED',
+      },
+    };
+    queryWorker('booking',
+      "WITH resumed AS (UPDATE test_runtime_faults SET remaining=0 WHERE point='PAUSE_OUTBOX' AND booking_id=$3) INSERT INTO outbox(id,envelope) VALUES ($1,$2) RETURNING id",
+      messageId,JSON.stringify(delayed),held.bookingId);
+    const final=await pollBooking(booking.read,['CONFIRMED','REFUND_PENDING'],15000);
+    const reservation=queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',held.reservationId);
+    const recovery=queryWorker('booking','SELECT count(*)::int AS refunds FROM booking_recovery WHERE booking_id=$1',held.bookingId);
+    if (final.state==='CONFIRMED') {
+      assert.equal(reservation.state,'CONFIRMED');
+      assert.equal(recovery.refunds,0);
+    } else {
+      assert.equal(reservation.state,'RELEASED');
+      assert.equal(recovery.refunds,1);
+    }
+    return final.state;
+  };
+  const outcomes=await Promise.all(Array.from({length:4},round));
+  assert.equal(outcomes.length,4);
 });

@@ -1,6 +1,6 @@
 # Kiểm thử xuyên service
 
-**Khung dự kiến, chưa có test ứng dụng.** Tiêu chí/expected outcomes ở [ACCEPTANCE](../docs/requirements/ACCEPTANCE.md), không đánh dấu PASS từ việc thư mục tồn tại.
+[Hướng dẫn chạy](../docs/DEVELOPMENT.md) mô tả các bộ kiểm thử. [Báo cáo API](../docs/API_ACCEPTANCE_REPORT.md) đối chiếu kết quả với kịch bản nghiệm thu.
 
 - `contracts`: HTTP/messages, producer/consumer compatibility, versioning.
 - `integration`: DB/broker và workflow xuyên service thật.
