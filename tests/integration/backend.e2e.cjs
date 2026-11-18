@@ -195,3 +195,86 @@ test('Pausing the property prevents new quotes and preserves public metadata', a
     assert.equal(restored.status, 200);
   }
 });
+
+
+async function pollBooking(path, states, timeout = 8000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const result = await path();
+    assert.equal(result.status, 200);
+    if (states.includes(result.body.data.state)) return result.body.data;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.fail('Booking did not reach ' + states.join(' or '));
+}
+
+test('Booking protects a date interval while allowing adjacent dates and another room', async () => {
+  const admin = await loginAs('ADMIN');
+  const customer = await loginAs('CUSTOMER');
+  const quoteFor = (roomId, checkIn, checkOut) => request('POST', api + '/quotes', {
+    token: customer, body: { roomId, checkIn, checkOut, guestCount: 1 },
+  });
+  const addRoom = async () => {
+    const result = await request('POST', api + '/admin/rooms', {
+      token: admin, body: { code: 'B-' + randomUUID().slice(0, 12), capacity: 2, basePrice: '550000' },
+      headers: { 'Idempotency-Key': randomUUID() },
+    });
+    assert.equal(result.status, 201);
+    return result.body.data.id;
+  };
+  const [roomId, otherRoomId] = await Promise.all([addRoom(), addRoom()]);
+  const checkIn = dateAfter(41);
+  const checkOut = dateAfter(43);
+  const quoteReplies = await Promise.all([
+    quoteFor(roomId, checkIn, checkOut), quoteFor(roomId, checkIn, checkOut),
+    quoteFor(roomId, checkOut, dateAfter(44)), quoteFor(otherRoomId, checkIn, checkOut),
+  ]);
+  for (const entry of quoteReplies) assert.equal(entry.status, 201);
+  const quoteIds = quoteReplies.map(entry => entry.body.data.quoteId);
+  const update = await request('PATCH', api + '/admin/rooms/' + roomId, {
+    token: admin, body: { basePrice: '999000' }, headers: { 'If-Match': '"1"' },
+  });
+  assert.equal(update.status, 200);
+
+  const book = (quoteId, key) => request('POST', api + '/bookings', {
+    token: customer, body: { quoteId }, headers: { 'Idempotency-Key': key },
+  });
+  const keys = quoteIds.map(() => randomUUID());
+  const accepted = await Promise.all(quoteIds.map((id, index) => book(id, keys[index])));
+  for (const entry of accepted) assert.equal(entry.status, 202, entry.body.error?.code);
+  const replay = await book(quoteIds[0], keys[0]);
+  assert.deepEqual(replay.body, accepted[0].body);
+  assert.equal((await book(quoteIds[1], keys[0])).body.error.code, 'IDEMPOTENCY_CONFLICT');
+  assert.equal((await book(quoteIds[0], randomUUID())).body.error.code, 'QUOTE_ALREADY_USED');
+
+  const states = await Promise.all(accepted.map(entry => pollBooking(
+    () => request('GET', entry.body.data.statusUrl, { token: customer }), ['AWAITING_PAYMENT', 'FAILED'],
+  )));
+  assert.deepEqual(states.slice(0, 2).map(item => item.state).sort(), ['AWAITING_PAYMENT', 'FAILED']);
+  assert.deepEqual(states.slice(2).map(item => item.state), ['AWAITING_PAYMENT', 'AWAITING_PAYMENT']);
+  assert.equal(states.find(item => item.state === 'FAILED').reasonCode, 'ROOM_UNAVAILABLE');
+  const winner = states.slice(0, 2).find(item => item.state === 'AWAITING_PAYMENT');
+  assert.equal(winner.snapshot.totalAmount, '1100000');
+  assert.equal(winner.snapshot.roomId, roomId);
+  const timeLeft = Date.parse(winner.holdExpiresAt) - Date.now();
+  assert.ok(timeLeft > 580000 && timeLeft <= 600000);
+
+  const search = await request('GET', api + '/rooms?checkIn=' + checkIn + '&checkOut=' + checkOut);
+  assert.equal(search.status, 200);
+  assert.ok(search.body.data.rooms.every(room => room.id !== roomId && room.id !== otherRoomId));
+  const archive = await request('POST', api + '/admin/rooms/' + roomId + '/archive', {
+    token: admin, headers: { 'If-Match': '"2"', 'Idempotency-Key': randomUUID() },
+  });
+  assert.equal(archive.status, 409);
+  assert.equal(archive.body.error.code, 'ACTIVE_RESERVATIONS_EXIST');
+
+  const email = randomUUID() + '@example.test';
+  await request('POST', api + '/auth/register', { body: { email, displayName: 'Other customer', password } });
+  const other = await request('POST', api + '/auth/login', { body: { email, password } });
+  assert.equal((await request('GET', api + '/bookings/' + winner.bookingId, { token: other.body.data.accessToken })).status, 404);
+
+  const list = await request('GET', api + '/bookings?state=AWAITING_PAYMENT', { token: customer });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.meta.total >= 3);
+  assert.ok(list.body.data.every(item => item.state === 'AWAITING_PAYMENT'));
+});

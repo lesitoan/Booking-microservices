@@ -1,12 +1,21 @@
-import { brokerReady, brokerUrl } from '../../../../packages/technical/broker';
 import { run, startupFailure } from '../../../../packages/technical/bootstrap';
 import { poolFor } from '../../../../packages/technical/db';
+import { startMessaging } from '../../../../packages/technical/messaging';
+import { Bookings } from '../data/bookings';
+import { Participants } from '../data/participants';
+import { mountBookings } from '../entrypoints/bookings';
 
-void run('booking', async () => {
+void run('booking', async server => {
   const pool = poolFor('booking');
-  brokerUrl('booking');
+  const bookings = new Bookings(pool, new Participants());
+  const broker = startMessaging('booking', pool, (db, message) => bookings.handle(db, message));
+  bookings.start();
+  mountBookings(server, bookings);
   return {
-    ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && await brokerReady('booking'),
-    close: () => pool.end(),
+    ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && broker.ready(),
+    close: async () => {
+      await Promise.all([bookings.close(), broker.close()]);
+      await pool.end();
+    },
   };
 }).catch(error => startupFailure('booking', error));

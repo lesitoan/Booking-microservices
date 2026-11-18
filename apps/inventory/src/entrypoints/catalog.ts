@@ -11,6 +11,8 @@ import {
 import { adminRangeMaxNights, daysBetween } from '../core/catalog';
 import { Catalog, property, room } from '../data/catalog';
 
+import type { Reservations } from '../data/reservations';
+
 const api = '/api/v1';
 const rooms = api + '/admin/rooms';
 
@@ -25,7 +27,7 @@ function versioned(response: Response, data: { version: number }, status = 200):
   reply(response, status, data);
 }
 
-export function mountCatalog(server: Express, catalog: Catalog) {
+export function mountCatalog(server: Express, catalog: Catalog, reservations: Reservations) {
   const itemId = (request: Request) => parse(uuid, request.params.id);
   const admin = (request: Request) => actor(request, 'ADMIN');
 
@@ -114,6 +116,10 @@ export function mountCatalog(server: Express, catalog: Catalog) {
     reply(response, 200, await catalog.calendar(itemId(request), range.fromDate, range.toDate));
   });
 
+  server.get('/internal/v1/inventory/reservations/:id', async (request, response) => {
+    await requireBooking(request, 'inventory', 'reservation:read');
+    reply(response, 200, await reservations.read(itemId(request)));
+  });
   server.get('/internal/v1/inventory/quotes/:id', async (request, response) => {
     await requireBooking(request, 'inventory', 'quote:read');
     const owner = parse(uuid, request.get('X-Booking-Actor'));

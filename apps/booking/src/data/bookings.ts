@@ -1,0 +1,247 @@
+import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import type { BookingState } from '../../../../packages/contracts/booking';
+import type { Message, Payload } from '../../../../packages/contracts/events/messages';
+import { transaction } from '../../../../packages/technical/db';
+import { ApiError } from '../../../../packages/technical/http';
+import { fingerprint } from '../../../../packages/technical/idempotency';
+import { enqueue } from '../../../../packages/technical/messaging';
+import { allowedActions, type QuoteSnapshot, type SagaState } from '../core/booking';
+import type { Participants } from './participants';
+
+export type Booking = {
+  id: string; owner_id: string; quote_id: string; reservation_id: string; room_id: string; attempt_id: string;
+  snapshot: QuoteSnapshot; state: BookingState; reason_code: string | null; hold_expires_at: Date | null;
+  reservation_version: number | null; attempt_requested: boolean; allocation_id: string | null; receipt_id: string | null;
+  financial_issues: { reviewId: string; reason: string }[]; reservation_proof: Payload<'RefundReceipt'>['reservationClosedProof'] | null;
+  instructions_closed: boolean; confirmed_at: Date | null; version: number; created_at: Date; updated_at: Date;
+};
+export type Saga = { id: string; state: SagaState; step_deadline: Date | null; version: number };
+export const bookingPath = '/api/v1/bookings';
+export const notFound = () => new ApiError(404, 'NOT_FOUND', 'Booking not found.');
+
+export async function readBooking(db: Pool | PoolClient, id: string, lock = false): Promise<Booking> {
+  const { rows } = await db.query<Booking>('SELECT * FROM bookings WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [id]);
+  if (!rows[0]) throw notFound();
+  return rows[0];
+}
+
+export async function dbNow(db: PoolClient): Promise<Date> {
+  return (await db.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+}
+
+function project(booking: Booking) {
+  const { ownerId: _owner, availabilityGuaranteed: _availability, expiresAt: _expiry, ...snapshot } = booking.snapshot;
+  return {
+    bookingId: booking.id, reservationId: booking.reservation_id, snapshot, state: booking.state,
+    reasonCode: booking.reason_code, holdExpiresAt: booking.hold_expires_at?.toISOString() ?? null,
+    attemptId: booking.attempt_requested ? booking.attempt_id : null,
+    confirmedAt: booking.confirmed_at?.toISOString() ?? null,
+    financialSummary: { allocationId: booking.allocation_id, issues: booking.financial_issues, updatedAt: booking.updated_at },
+    allowedActions: allowedActions(booking.state, booking.attempt_requested),
+    version: booking.version, createdAt: booking.created_at, updatedAt: booking.updated_at,
+  };
+}
+
+export async function step(db: PoolClient, sagaId: string, kind: string, messageId?: string, detail: unknown = {}) {
+  await db.query('INSERT INTO saga_steps(saga_id,kind,message_id,detail) VALUES ($1,$2,$3,$4) ON CONFLICT(message_id) DO NOTHING',
+    [sagaId, kind, messageId ?? null, JSON.stringify(detail)]);
+}
+
+export async function readSaga(db: PoolClient, bookingId: string): Promise<Saga> {
+  return (await db.query<Saga>('SELECT id,state,step_deadline,version FROM booking_sagas WHERE booking_id=$1 FOR UPDATE', [bookingId])).rows[0];
+}
+
+export async function save(db: PoolClient, booking: Booking, saga: Saga): Promise<void> {
+  await db.query(
+    'UPDATE bookings SET state=$2,reason_code=$3,hold_expires_at=$4,reservation_version=$5,attempt_requested=$6,allocation_id=$7,' +
+    'receipt_id=$8,financial_issues=$9,reservation_proof=$10,instructions_closed=$11,confirmed_at=$12,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+    [booking.id, booking.state, booking.reason_code, booking.hold_expires_at, booking.reservation_version,
+      booking.attempt_requested, booking.allocation_id, booking.receipt_id, JSON.stringify(booking.financial_issues),
+      booking.reservation_proof ? JSON.stringify(booking.reservation_proof) : null, booking.instructions_closed, booking.confirmed_at],
+  );
+  await db.query('UPDATE booking_sagas SET state=$2,step_deadline=$3,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+    [saga.id, saga.state, saga.step_deadline]);
+}
+
+function matches(booking: Booking, held: Payload<'RoomHeld'>): boolean {
+  const { ownerId, nights, totalAmount, guestCount, nightlyPrices, currency, checkIn, checkOut } = booking.snapshot;
+  return held.ownerId === ownerId && held.quoteId === booking.quote_id && held.roomId === booking.room_id &&
+    held.stay.checkIn === checkIn && held.stay.checkOut === checkOut && held.guestCount === guestCount &&
+    fingerprint(held.snapshot) === fingerprint({ nights, totalAmount, currency, nightlyPrices });
+}
+
+export class Bookings {
+  private timer?: NodeJS.Timeout;
+  private task?: Promise<void>;
+
+  constructor(readonly pool: Pool, readonly participants: Participants) {}
+
+  start() {
+    this.timer = setInterval(() => {
+      if (this.task) return;
+      this.task = this.sweep().catch(() => {
+        process.stderr.write(JSON.stringify({ level: 'warn', service: 'booking', code: 'SAGA_WATCHDOG_RETRY' }) + '\n');
+      }).finally(() => { this.task = undefined; });
+    }, 1000).unref();
+  }
+
+  async close() {
+    clearInterval(this.timer);
+    await this.task;
+  }
+
+  async create(db: PoolClient, owner: string, quoteId: string, requestId: string) {
+    const snapshot = await this.participants.quote(quoteId, owner, requestId);
+    const id = randomUUID();
+    const sagaId = randomUUID();
+    const reservationId = randomUUID();
+    const attemptId = randomUUID();
+    const at = await dbNow(db);
+    if (Date.parse(snapshot.expiresAt) <= at.getTime()) throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');
+    const deadline = new Date(at.getTime() + 15000);
+    const inserted = await db.query(
+      "INSERT INTO bookings(id,owner_id,quote_id,reservation_id,room_id,attempt_id,snapshot,state) VALUES ($1,$2,$3,$4,$5,$6,$7,'PENDING_HOLD') ON CONFLICT(quote_id) DO NOTHING",
+      [id, owner, quoteId, reservationId, snapshot.roomId, attemptId, JSON.stringify(snapshot)],
+    );
+    if (!inserted.rowCount) throw new ApiError(409, 'QUOTE_ALREADY_USED', 'The quote already has a booking.');
+    await db.query("INSERT INTO booking_sagas(id,booking_id,state,step_deadline) VALUES ($1,$2,'WAIT_HOLD',$3)", [sagaId, id, deadline]);
+    const messageId = await enqueue(db, 'HoldRoom', 'hold:' + reservationId, {
+      bookingId: id, reservationId, quoteId, ownerId: owner, roomId: snapshot.roomId,
+    }, { correlationId: sagaId, causationId: requestId, deadline: deadline.toISOString() });
+    await step(db, sagaId, 'HoldRoom.v1', messageId);
+    return { bookingId: id, state: 'PENDING_HOLD', statusUrl: bookingPath + '/' + id };
+  }
+
+  async detail(id: string, owner?: string) {
+    const booking = await readBooking(this.pool, id);
+    if (owner && owner !== booking.owner_id) throw notFound();
+    return project(booking);
+  }
+
+  async list(owner: string, query: { state?: BookingState; page: number; pageSize: number }) {
+    const { state, page, pageSize } = query;
+    const { rows } = await this.pool.query<{ total: number; records: Booking[] }>(
+      'WITH matches AS MATERIALIZED (SELECT * FROM bookings WHERE owner_id=$1 AND ($2::text IS NULL OR state=$2)) ' +
+      "SELECT (SELECT count(*)::int FROM matches) AS total,coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at DESC,p.id),'[]') AS records " +
+      'FROM (SELECT * FROM matches ORDER BY created_at DESC,id LIMIT $3 OFFSET $4) p',
+      [owner, state ?? null, pageSize, (page - 1) * pageSize],
+    );
+    return {
+      items: rows[0].records.map(record => project({
+        ...record, hold_expires_at: record.hold_expires_at ? new Date(record.hold_expires_at) : null,
+        confirmed_at: record.confirmed_at ? new Date(record.confirmed_at) : null,
+      })),
+      total: rows[0].total, page, pageSize,
+    };
+  }
+
+  async compensate(db: PoolClient, booking: Booking, saga: Saga, reason: string, causationId?: string): Promise<string[]> {
+    booking.state = 'CANCELLING';
+    booking.reason_code = reason;
+    saga.state = 'COMPENSATING';
+    saga.step_deadline = null;
+    const context = { correlationId: saga.id, causationId };
+    const release = await enqueue(db, 'ReleaseReservation', 'release:' + booking.reservation_id,
+      { bookingId: booking.id, reservationId: booking.reservation_id, roomId: booking.room_id, quoteId: booking.quote_id, reason }, context);
+    const close = await enqueue(db, 'ClosePaymentAttempt', 'close:' + booking.attempt_id,
+      { bookingId: booking.id, attemptId: booking.attempt_id, reason }, context);
+    await step(db, saga.id, 'ReleaseReservation.v1', release, { reason });
+    await step(db, saga.id, 'ClosePaymentAttempt.v1', close, { reason });
+    return [release, close];
+  }
+
+  async completeClosure(_db: PoolClient, booking: Booking, saga: Saga): Promise<string[]> {
+    if (saga.state === 'COMPENSATING' && booking.reservation_proof && booking.instructions_closed && !booking.receipt_id) {
+      booking.state = 'CANCELLED';
+      saga.state = booking.reason_code === 'QUOTE_SNAPSHOT_MISMATCH' ? 'NEEDS_ATTENTION' : 'COMPENSATED';
+    }
+    return [];
+  }
+
+  async handle(db: PoolClient, message: Message): Promise<string[]> {
+    const id = message.payload.bookingId;
+    if (!id) return [];
+    const booking = await readBooking(db, id, true);
+    const saga = await readSaga(db, id);
+    const data = message.payload;
+    if (saga.id !== message.correlationId ||
+        ('reservationId' in data && data.reservationId !== booking.reservation_id) ||
+        ('attemptId' in data && data.attemptId !== booking.attempt_id)) throw Error('Saga identity mismatch');
+    await step(db, saga.id, message.type, message.messageId, { operationKey: message.operationKey });
+    let pending: string[] = [];
+    switch (message.type) {
+      case 'RoomHeld.v1': {
+        if (saga.state !== 'WAIT_HOLD') return [];
+        const payload = message.payload;
+        const expiresAt = new Date(payload.expiresAt);
+        if (!matches(booking, payload) || expiresAt <= await dbNow(db)) {
+          pending = await this.compensate(db, booking, saga, matches(booking, payload) ? 'HOLD_EXPIRED' : 'QUOTE_SNAPSHOT_MISMATCH', message.messageId);
+          break;
+        }
+        booking.state = 'AWAITING_PAYMENT';
+        booking.hold_expires_at = expiresAt;
+        booking.reservation_version = payload.reservationVersion;
+        saga.state = 'WAIT_CUSTOMER_PAYMENT';
+        saga.step_deadline = expiresAt;
+        break;
+      }
+      case 'RoomHoldRejected.v1':
+        if (saga.state !== 'WAIT_HOLD') return [];
+        booking.state = 'FAILED';
+        booking.reason_code = message.payload.reason;
+        saga.state = 'FAILED';
+        saga.step_deadline = null;
+        break;
+      case 'ReservationExpired.v1':
+        if (!['WAIT_HOLD','WAIT_CUSTOMER_PAYMENT','WAIT_PAYMENT'].includes(saga.state) ||
+            (booking.reservation_version ?? 0) > message.payload.version) return [];
+        pending = await this.compensate(db, booking, saga, 'HOLD_EXPIRED', message.messageId);
+        break;
+      case 'ReservationClosed.v1': {
+        const { closure, version, observedAt } = message.payload;
+        if ((booking.reservation_version ?? 0) > version || booking.state === 'CONFIRMED') return [];
+        booking.reservation_version = version;
+        booking.reservation_proof = {
+          source: 'inventory', reservationId: booking.reservation_id, bookingId: booking.id,
+          closure, version, observedAt, resultMessageId: message.messageId,
+        };
+        pending = await this.completeClosure(db, booking, saga);
+        break;
+      }
+      case 'PaymentAttemptClosed.v1': {
+        booking.instructions_closed = true;
+        booking.allocation_id ??= message.payload.allocationId ?? null;
+        booking.receipt_id ??= message.payload.receiptId ?? null;
+        pending = await this.completeClosure(db, booking, saga);
+        break;
+      }
+      case 'ReservationReleaseRejected.v1':
+        if (booking.state === 'CONFIRMED') return [];
+        booking.state = 'MANUAL_REVIEW';
+        saga.state = 'NEEDS_ATTENTION';
+        booking.reason_code = message.payload.reason;
+        break;
+      default:
+        return [];
+    }
+    await save(db, booking, saga);
+    return pending;
+  }
+
+  private async sweep(): Promise<void> {
+    const { rows } = await this.pool.query<{ booking_id: string }>(
+      "SELECT booking_id FROM booking_sagas WHERE state IN ('WAIT_HOLD','WAIT_CUSTOMER_PAYMENT','WAIT_PAYMENT') AND step_deadline <= clock_timestamp() ORDER BY step_deadline LIMIT 30",
+    );
+    for (const { booking_id } of rows) {
+      await transaction(this.pool, async db => {
+        const booking = await readBooking(db, booking_id, true);
+        const saga = await readSaga(db, booking_id);
+        if (!['WAIT_HOLD','WAIT_CUSTOMER_PAYMENT','WAIT_PAYMENT'].includes(saga.state) ||
+            !saga.step_deadline || saga.step_deadline > await dbNow(db)) return;
+        await this.compensate(db, booking, saga, saga.state === 'WAIT_HOLD' ? 'HOLD_RESULT_TIMEOUT' : 'HOLD_EXPIRED');
+        await save(db, booking, saga);
+      });
+    }
+  }
+}

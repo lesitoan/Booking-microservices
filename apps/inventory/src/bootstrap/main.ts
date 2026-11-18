@@ -1,15 +1,21 @@
 import { Catalog } from '../data/catalog';
 import { mountCatalog } from '../entrypoints/catalog';
-import { brokerReady, brokerUrl } from '../../../../packages/technical/broker';
+import { startMessaging } from '../../../../packages/technical/messaging';
+import { Reservations } from '../data/reservations';
 import { run, startupFailure } from '../../../../packages/technical/bootstrap';
 import { poolFor } from '../../../../packages/technical/db';
 
 void run('inventory', async server => {
   const pool = poolFor('inventory');
-  brokerUrl('inventory');
-  mountCatalog(server, new Catalog(pool));
+  const reservations = new Reservations(pool);
+  const broker = startMessaging('inventory', pool, (db, message) => reservations.handle(db, message));
+  reservations.start();
+  mountCatalog(server, new Catalog(pool), reservations);
   return {
-    ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && await brokerReady('inventory'),
-    close: () => pool.end(),
+    ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && broker.ready(),
+    close: async () => {
+      await Promise.all([reservations.close(), broker.close()]);
+      await pool.end();
+    },
   };
 }).catch(error => startupFailure('inventory', error));

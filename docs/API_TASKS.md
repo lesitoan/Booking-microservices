@@ -43,7 +43,7 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 - [x] **API-011** Implement `GET /property`, `GET /rooms` và chi tiết phòng. Lọc theo ngày nhận/trả, số khách và phân trang. Trả kết quả availability theo khoảng nửa mở `[checkIn, checkOut)`.
 - [x] **API-012** Implement các route Admin đọc/sửa hồ sơ, đọc/tạo/sửa/lưu trữ phòng, đọc/thay/xóa giá theo ngày và xem lịch. Kiểm tra role, `If-Match`, idempotency ở route yêu cầu, mã phòng unique, cập nhật giá nguyên tử và điều kiện chặn archive.
 - [x] **API-013** Implement `POST /quotes` và route đọc quote nội bộ. Tạo snapshot số đêm, giá từng đêm, tổng tiền, người sở hữu và `expiresAt`. Kiểm tra số khách, ngày lưu trú và trạng thái nhận đặt phòng. Quote có hạn 2 phút và chưa tạo hold.
-- [ ] **API-014** Kiểm tra truy cập Admin, lọc ngày, tính giá, quote bất biến khi giá phòng thay đổi, xung đột phiên bản và archive. Đối chiếu AT-06–11 và AT-40, gồm các ca dùng booking/hold thực tế bổ sung ở M3.
+- [x] **API-014** Kiểm tra truy cập Admin, lọc ngày, tính giá, quote bất biến khi giá phòng thay đổi, xung đột phiên bản và archive. Đối chiếu AT-06–11 và AT-40, gồm các ca dùng booking/hold thực tế bổ sung ở M3.
 
 **Điều kiện qua mốc** — Có thể đi từ danh mục đến quote qua HTTP với dữ liệu seed. Admin cập nhật được phòng và giá, Customer nhận đúng lỗi khi gọi route quản trị.
 
@@ -51,7 +51,7 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 
 - [ ] **API-015** Tạo topology RabbitMQ v1, durable queues, quyền riêng cho Inventory/Booking/Payment, retry và DLQ. Implement Outbox relay có publisher confirm và xử lý unroutable message. Consumer kiểm tra schema và operation key, ghi inbox và thay đổi nghiệp vụ cùng transaction rồi mới ACK.
 - [ ] **API-016** Implement Inventory xử lý `HoldRoom`, `ConfirmReservation` và `ReleaseReservation`. Áp dụng exclusion constraint cùng transaction và khóa phù hợp. Dùng thời gian DB cho deadline. Lưu kết quả thao tác để replay và lưu intent đóng khi Release đến trước Hold. Thêm worker quét giữ chỗ hết hạn và route đọc reservation/closed proof nội bộ.
-- [ ] **API-017** Tạo migration booking, Saga, bước thực thi, workflow phục hồi và idempotency. Implement `POST /bookings`, `GET /bookings` và `GET /bookings/{id}`. Lấy quote từ Inventory, kiểm tra chủ sở hữu, bảo vệ việc dùng quote một lần và ghi booking cùng `HoldRoom` outbox. Trả `202` kèm `statusUrl`, rồi xử lý kết quả giữ chỗ bất đồng bộ.
+- [x] **API-017** Tạo migration booking, Saga, bước thực thi, workflow phục hồi và idempotency. Implement `POST /bookings`, `GET /bookings` và `GET /bookings/{id}`. Lấy quote từ Inventory, kiểm tra chủ sở hữu, bảo vệ việc dùng quote một lần và ghi booking cùng `HoldRoom` outbox. Trả `202` kèm `statusUrl`, rồi xử lý kết quả giữ chỗ bất đồng bộ.
 - [ ] **API-018** Kiểm tra quote hết hạn hoặc dùng lại, request trùng key, cùng key khác payload, khoảng ngày giáp ranh, các phòng độc lập và hold hết hạn. Chạy bài tranh chấp gồm 100 khách, hai instance Inventory và 20 vòng độc lập theo NFR-01. Đối chiếu AT-11, AT-14–19 và AT-23–25 cho phần Inventory. Ghi lại kết quả DB cuối cùng.
 
 **Điều kiện qua mốc** — Tạo booking từ quote thật qua Gateway dẫn đến hold hợp lệ 10 phút hoặc kết quả từ chối có lý do. Mỗi vòng tranh chấp cùng phòng và khoảng ngày chỉ có một hold thành công.
