@@ -13,6 +13,19 @@ Gateway nghe tại `http://localhost:8080`. Các service nghiệp vụ, PostgreS
 
 Lệnh tạo môi trường sinh khóa JWT, mật khẩu và cấu hình broker riêng trong các file đã được Git ignore. File môi trường chỉ dành cho máy cục bộ. Nếu cần cấp credential cho người khác, dùng kênh riêng. Không gửi nội dung file môi trường hoặc kết quả `docker compose config` đã nội suy vào báo cáo. Compose tự chạy migration trước khi mở các service.
 
+## Dev với PostgreSQL và RabbitMQ trên server
+
+Dùng [Compose backend](../compose.remote.yaml) cùng [mẫu biến môi trường remote](../.env.remote.example) để chỉ chạy ứng dụng trên máy dev. Chạy `pnpm infra:env remote` để tạo `.env.booking-remote` với khóa JWT và mật khẩu dev riêng. Điền các URL kết nối được cấp cho ứng dụng vào file này.
+
+```sh
+docker compose --env-file .env.booking-remote -f compose.remote.yaml build gateway
+docker compose --env-file .env.booking-remote -f compose.remote.yaml up -d --wait
+```
+
+Server cần bốn database `identity_db`, `inventory_db`, `booking_db`, `payment_db`, với role app và migration tương ứng. Inventory cần extension `btree_gist`. Dịch vụ `migrate` áp dụng schema và seed lên database đích khi khởi động. RabbitMQ cần vhost `booking`, topology v1 và quyền riêng cho ba worker. Xem [PostgreSQL](../infra/postgres/README.md) và [RabbitMQ](../infra/rabbitmq/README.md) để đối chiếu với cấu hình server.
+
+Giới hạn inbound vào IP được phép hoặc dùng SSH tunnel. Với kết nối qua TLS, dùng URL PostgreSQL có `sslmode=verify-full` và URL broker `amqps://` phù hợp chứng thư của server. Chỉ đặt credential trong file local. Hồ sơ test và benchmark vẫn dùng các database, broker và volume local riêng.
+
 ## Kiểm thử
 
 ```sh

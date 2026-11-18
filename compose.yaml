@@ -1,28 +1,3 @@
-x-backend: &backend
-  image: booking-backend:${APP_PROFILE:-dev}
-  build:
-    context: .
-    dockerfile: infra/docker/Dockerfile
-  restart: unless-stopped
-  logging:
-    driver: json-file
-    options:
-      max-size: "5m"
-      max-file: "2"
-  healthcheck:
-    test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-    interval: 5s
-    timeout: 4s
-    retries: 10
-x-common: &common
-  APP_PROFILE: ${APP_PROFILE:-dev}
-  PORT: 3000
-  JWT_ISSUER: ${JWT_ISSUER:-booking-identity}
-  CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
-  IDENTITY_URL: http://identity:3000
-  INVENTORY_URL: http://inventory:3000
-  BOOKING_URL: http://booking:3000
-  PAYMENT_URL: http://payment:3000
 services:
   postgres:
     image: postgres:17-bookworm
@@ -57,92 +32,41 @@ services:
       timeout: 5s
       retries: 15
   migrate:
-    <<: *backend
-    restart: "no"
-    command: [node, dist/infra/postgres/migrate.js]
-    healthcheck:
-      disable: true
+    extends:
+      file: compose.remote.yaml
+      service: migrate
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      IDENTITY_MIGRATION_URL: ${IDENTITY_MIGRATION_URL:?required}
-      INVENTORY_MIGRATION_URL: ${INVENTORY_MIGRATION_URL:?required}
-      BOOKING_MIGRATION_URL: ${BOOKING_MIGRATION_URL:?required}
-      PAYMENT_MIGRATION_URL: ${PAYMENT_MIGRATION_URL:?required}
   identity:
-    <<: *backend
-    command: [node, dist/apps/identity/src/bootstrap/main.js]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    environment:
-      <<: *common
-      IDENTITY_DATABASE_URL: ${IDENTITY_DATABASE_URL:?required}
-      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
-      IDENTITY_SIGNING_KEY_B64: ${IDENTITY_SIGNING_KEY_B64:-}
-      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
-      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
-      DEMO_CUSTOMER_EMAIL: ${DEMO_CUSTOMER_EMAIL:-}
-      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-}
+    extends:
+      file: compose.remote.yaml
+      service: identity
   inventory:
-    <<: *backend
-    command: [node, dist/apps/inventory/src/bootstrap/main.js]
+    extends:
+      file: compose.remote.yaml
+      service: inventory
     depends_on:
-      migrate:
-        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
-    environment:
-      <<: *common
-      INVENTORY_DATABASE_URL: ${INVENTORY_DATABASE_URL:?required}
-      INVENTORY_BROKER_URL: ${INVENTORY_BROKER_URL:?required}
   booking:
-    <<: *backend
-    command: [node, dist/apps/booking/src/bootstrap/main.js]
+    extends:
+      file: compose.remote.yaml
+      service: booking
     depends_on:
-      migrate:
-        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
-    environment:
-      <<: *common
-      BOOKING_DATABASE_URL: ${BOOKING_DATABASE_URL:?required}
-      BOOKING_BROKER_URL: ${BOOKING_BROKER_URL:?required}
-      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
   payment:
-    <<: *backend
-    command: [node, dist/apps/payment/src/bootstrap/main.js]
+    extends:
+      file: compose.remote.yaml
+      service: payment
     depends_on:
-      migrate:
-        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
-    environment:
-      <<: *common
-      PAYMENT_DATABASE_URL: ${PAYMENT_DATABASE_URL:?required}
-      PAYMENT_BROKER_URL: ${PAYMENT_BROKER_URL:?required}
-      PAYMENT_ADAPTER: ${PAYMENT_ADAPTER:-}
-      SEPAY_WEBHOOK_KEY: ${SEPAY_WEBHOOK_KEY:-}
-      SEPAY_SANDBOX_API_TOKEN: ${SEPAY_SANDBOX_API_TOKEN:-}
-      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-}
-      SEPAY_BANK_ACCOUNT_ID: ${SEPAY_BANK_ACCOUNT_ID:-}
-      SEPAY_BANK_NAME: ${SEPAY_BANK_NAME:-}
-      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
-      TEST_WEBHOOK_KEY: ${TEST_WEBHOOK_KEY:-}
   gateway:
-    <<: *backend
-    command: [node, dist/apps/api-gateway/src/bootstrap/main.js]
-    depends_on:
-      - identity
-      - inventory
-      - booking
-      - payment
-    environment:
-      <<: *common
-      GATEWAY_STANDARD_RATE: ${GATEWAY_STANDARD_RATE:-false}
-    ports:
-      - "127.0.0.1:${GATEWAY_PORT:-8080}:3000"
+    extends:
+      file: compose.remote.yaml
+      service: gateway
 volumes:
   postgres-data:
   rabbitmq-data:
