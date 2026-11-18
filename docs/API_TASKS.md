@@ -23,7 +23,7 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 - [x] **API-001** Tạo pnpm workspace và bootstrap năm ứng dụng NestJS trong `apps`. Cấu hình build, typecheck và test. Giữ ranh giới `entrypoints/core/data` cho bốn service nghiệp vụ. Đặt schema HTTP và message dùng chung trong `packages/contracts`.
 - [x] **API-002** Chuẩn bị `.env.example`, xác thực cấu hình lúc khởi động và tách profile phát triển, kiểm thử và demo. Cấu hình upstream, DB, broker, JWT, CORS và SePay theo môi trường. Ghi hướng dẫn lấy secret qua kênh riêng và giữ giá trị thật ngoài Git, log và mã nguồn.
 - [x] **API-003** Xác nhận môi trường PostgreSQL và RabbitMQ phục vụ phát triển. Dùng biến môi trường để kết nối hạ tầng được cấp hoặc hạ tầng test riêng. Kiểm tra TLS nếu kết nối từ xa, bốn DB với role riêng cho ứng dụng và migration, `btree_gist` ở Inventory, quyền publish/consume và giới hạn producer theo routing key.
-- [ ] **API-004** Tạo cấu hình Compose backend để tái lập từ bản checkout sạch. Thêm migration/seed phiên bản đầu cho từng DB, named volumes và dữ liệu demo một cơ sở. Tách dữ liệu thử nghiệm gây lỗi và đo tải khỏi môi trường phát triển dùng chung.
+- [x] **API-004** Tạo cấu hình Compose backend để tái lập từ bản checkout sạch. Thêm migration/seed phiên bản đầu cho từng DB, named volumes và dữ liệu demo một cơ sở. Tách dữ liệu thử nghiệm gây lỗi và đo tải khỏi môi trường phát triển dùng chung.
 - [x] **API-005** Định nghĩa định dạng lỗi, validation, phân trang, tiền nguyên VND, ngày lưu trú và thời điểm UTC, correlation ID, health live/ready và log có che dữ liệu nhạy cảm. Khởi tạo khung OpenAPI v1 và schema envelope RabbitMQ.
 
 **Điều kiện qua mốc** — Từng app có thể build, đọc cấu hình hợp lệ và báo readiness đúng với phụ thuộc của mình. Kết nối hạ tầng sẵn có chỉ xác nhận bước chuẩn bị, còn AT-58 nghiệm thu bản chạy tái lập từ checkout sạch ở M6.
@@ -39,10 +39,10 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 
 ## M2. Inventory, danh mục và báo giá
 
-- [ ] **API-010** Tạo migration hồ sơ cơ sở duy nhất, phòng, giá theo ngày, báo giá, reservation và intent. Seed dữ liệu mẫu có phòng hoạt động, giá cơ sở và giá ghi đè theo ngày.
-- [ ] **API-011** Implement `GET /property`, `GET /rooms` và chi tiết phòng. Lọc theo ngày nhận/trả, số khách và phân trang. Trả kết quả availability theo khoảng nửa mở `[checkIn, checkOut)`.
-- [ ] **API-012** Implement các route Admin đọc/sửa hồ sơ, đọc/tạo/sửa/lưu trữ phòng, đọc/thay/xóa giá theo ngày và xem lịch. Kiểm tra role, `If-Match`, idempotency ở route yêu cầu, mã phòng unique, cập nhật giá nguyên tử và điều kiện chặn archive.
-- [ ] **API-013** Implement `POST /quotes` và route đọc quote nội bộ. Tạo snapshot số đêm, giá từng đêm, tổng tiền, người sở hữu và `expiresAt`. Kiểm tra số khách, ngày lưu trú và trạng thái nhận đặt phòng. Quote có hạn 2 phút và chưa tạo hold.
+- [x] **API-010** Tạo migration hồ sơ cơ sở duy nhất, phòng, giá theo ngày, báo giá, reservation và intent. Seed dữ liệu mẫu có phòng hoạt động, giá cơ sở và giá ghi đè theo ngày.
+- [x] **API-011** Implement `GET /property`, `GET /rooms` và chi tiết phòng. Lọc theo ngày nhận/trả, số khách và phân trang. Trả kết quả availability theo khoảng nửa mở `[checkIn, checkOut)`.
+- [x] **API-012** Implement các route Admin đọc/sửa hồ sơ, đọc/tạo/sửa/lưu trữ phòng, đọc/thay/xóa giá theo ngày và xem lịch. Kiểm tra role, `If-Match`, idempotency ở route yêu cầu, mã phòng unique, cập nhật giá nguyên tử và điều kiện chặn archive.
+- [x] **API-013** Implement `POST /quotes` và route đọc quote nội bộ. Tạo snapshot số đêm, giá từng đêm, tổng tiền, người sở hữu và `expiresAt`. Kiểm tra số khách, ngày lưu trú và trạng thái nhận đặt phòng. Quote có hạn 2 phút và chưa tạo hold.
 - [ ] **API-014** Kiểm tra truy cập Admin, lọc ngày, tính giá, quote bất biến khi giá phòng thay đổi, xung đột phiên bản và archive. Đối chiếu AT-06–11 và AT-40, gồm các ca dùng booking/hold thực tế bổ sung ở M3.
 
 **Điều kiện qua mốc** — Có thể đi từ danh mục đến quote qua HTTP với dữ liệu seed. Admin cập nhật được phòng và giá, Customer nhận đúng lỗi khi gọi route quản trị.

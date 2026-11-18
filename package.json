@@ -12,7 +12,7 @@
     "test": "pnpm build && node --test dist/tests",
     "migrate": "node dist/infra/postgres/migrate.js",
     "infra:env": "node infra/docker/prepare-env.mjs",
-    "test:integration": "node --test tests/integration/backend.e2e.cjs"
+    "test:integration": "node --env-file=.env.booking-test --test tests/integration/backend.e2e.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
