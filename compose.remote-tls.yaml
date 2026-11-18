@@ -1,0 +1,17 @@
+x-remote-ca: &remote-ca
+  environment:
+    NODE_EXTRA_CA_CERTS: /etc/booking/remote-ca.pem
+  configs:
+    - source: booking_remote_ca
+      target: /etc/booking/remote-ca.pem
+
+services:
+  migrate: *remote-ca
+  identity: *remote-ca
+  inventory: *remote-ca
+  booking: *remote-ca
+  payment: *remote-ca
+
+configs:
+  booking_remote_ca:
+    file: ${REMOTE_CA_FILE:?set REMOTE_CA_FILE to the trusted server CA bundle}

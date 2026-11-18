@@ -26,6 +26,12 @@ Server cần bốn database `identity_db`, `inventory_db`, `booking_db`, `paymen
 
 Giới hạn inbound vào IP được phép hoặc dùng SSH tunnel. Với kết nối qua TLS, dùng URL PostgreSQL có `sslmode=verify-full` và URL broker `amqps://` phù hợp chứng thư của server. Chỉ đặt credential trong file local. Hồ sơ test và benchmark vẫn dùng các database, broker và volume local riêng.
 
+Nếu server dùng CA riêng, điền `REMOTE_CA_FILE` trong `.env.booking-remote` bằng đường dẫn đến CA bundle PEM đã được xác nhận. Dùng hostname hoặc IP có trên chứng thư. Thêm file Compose TLS khi chạy. [Cách Node.js nạp CA bổ sung](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
+
+```sh
+docker compose --env-file .env.booking-remote -f compose.remote.yaml -f compose.remote-tls.yaml up -d --build --wait
+```
+
 ## Kiểm thử
 
 ```sh
