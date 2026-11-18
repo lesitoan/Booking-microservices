@@ -13,6 +13,12 @@ const quoteReply = z.object({ data: z.object({
   totalAmount: amount, currency: z.literal('VND'), expiresAt: instant, availabilityGuaranteed: z.literal(false),
 }) });
 
+const reservationReply = z.object({ data: z.object({
+  reservationId: uuid, bookingId: uuid, roomId: uuid, intentStatus: z.string(), version: z.number().int().positive(),
+  observedAt: instant,
+  reservation: z.object({ state: z.string(), confirmedAt: instant.nullable() }).nullable(),
+}) });
+
 const dependencyDown = () => new ApiError(503, 'DEPENDENCY_UNAVAILABLE', 'A required service could not complete the read.');
 
 export class Participants {
@@ -76,6 +82,11 @@ export class Participants {
     const data = schema.safeParse(await response.json().catch(() => null));
     if (!data.success) throw dependencyDown();
     return data.data;
+  }
+
+  async reservation(id: string, correlationId: string) {
+    return (await this.read('inventory', 'reservation:read', '/internal/v1/inventory/reservations/' + id,
+      reservationReply, correlationId)).data;
   }
 
   async quote(id: string, ownerId: string, correlationId: string): Promise<QuoteSnapshot> {

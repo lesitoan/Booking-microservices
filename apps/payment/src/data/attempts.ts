@@ -67,12 +67,16 @@ export async function attemptView(db: Pool | PoolClient, id: string, provider: P
     'SELECT r.id AS "reviewId",r.reason FROM payment_reviews r JOIN receipts t ON t.id=r.receipt_id WHERE t.attempt_id=$1 AND r.state=$2 ORDER BY r.created_at,r.id',
     [id, 'OPEN'],
   );
+  const refunds = await db.query(
+    'SELECT f.id AS "refundId",f.receipt_id AS "receiptId",f.state,f.amount::text,f.updated_at AS "updatedAt" ' +
+    'FROM payment_refunds f JOIN receipts r ON r.id=f.receipt_id WHERE r.attempt_id=$1 ORDER BY f.created_at,f.id', [id],
+  );
   return {
     attemptId: id, bookingId: attempt.booking_id, state: attempt.state,
     amount: attempt.amount, currency: 'VND', deadline: attempt.deadline.toISOString(),
     instructionsClosed: attempt.instructions_closed, updatedAt: attempt.updated_at,
     instruction: !internal && canPay ? provider.instruction(attempt.amount, attempt.code, attempt.deadline) : null,
-    financialSummary: { allocationId: attempt.allocation_id, reviews: rows },
+    financialSummary: { allocationId: attempt.allocation_id, reviews: rows, refunds: refunds.rows },
     ...(internal ? { receiptId: attempt.receipt_id } : {}),
   };
 }

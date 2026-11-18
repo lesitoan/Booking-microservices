@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { BookingState } from '../../../../packages/contracts/booking';
-import type { Message, Payload } from '../../../../packages/contracts/events/messages';
+import { decode, type Message, type Payload } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import { fingerprint } from '../../../../packages/technical/idempotency';
 import { enqueue } from '../../../../packages/technical/messaging';
 import { allowedActions, type QuoteSnapshot, type SagaState } from '../core/booking';
 import type { Participants } from './participants';
+import { applyRefund, issueRefunds, stageRecovery } from './recovery';
 
 export type Booking = {
   id: string; owner_id: string; quote_id: string; reservation_id: string; room_id: string; attempt_id: string;
@@ -116,7 +117,12 @@ export class Bookings {
   async detail(id: string, owner?: string) {
     const booking = await readBooking(this.pool, id);
     if (owner && owner !== booking.owner_id) throw notFound();
-    return project(booking);
+    const overview = project(booking);
+    const { rows } = await this.pool.query(
+      'SELECT receipt_id AS "receiptId",refund_id AS "refundId",amount::text,state,updated_at AS "updatedAt" ' +
+      'FROM booking_recovery WHERE booking_id=$1 ORDER BY updated_at,id', [id],
+    );
+    return { ...overview, financialSummary: { ...overview.financialSummary, refunds: rows } };
   }
 
   async list(owner: string, query: { state?: BookingState; page: number; pageSize: number }) {
@@ -186,7 +192,48 @@ export class Bookings {
     return [release, close];
   }
 
-  async completeClosure(_db: PoolClient, booking: Booking, saga: Saga): Promise<string[]> {
+  private async replay(db: PoolClient, saga: Saga, kind: string, cause?: string): Promise<string | undefined> {
+    const { rows: [stored] } = await db.query<{ envelope: unknown }>(
+      'SELECT o.envelope FROM saga_steps s JOIN outbox o ON o.id=s.message_id WHERE s.saga_id=$1 AND s.kind=$2 ORDER BY s.id DESC LIMIT 1',
+      [saga.id, kind],
+    );
+    if (!stored) return undefined;
+    const source = decode(stored.envelope);
+    const messageId = randomUUID();
+    await db.query('INSERT INTO outbox(id,envelope) VALUES ($1,$2)', [messageId, JSON.stringify({
+      ...source, messageId, occurredAt: (await dbNow(db)).toISOString(), causationId: cause ?? source.messageId,
+    })]);
+    await step(db, saga.id, kind, messageId, { replays: source.messageId });
+    return messageId;
+  }
+
+  async recover(db: PoolClient, booking: Booking, saga: Saga, cause: string): Promise<string[]> {
+    if (saga.state === 'WAIT_CONFIRM') {
+      saga.step_deadline = await dbNow(db);
+      return [];
+    }
+    const kinds: Partial<Record<SagaState,string[]>> = {
+      WAIT_HOLD: ['HoldRoom.v1'], WAIT_PAYMENT: ['PreparePayment.v1'],
+      COMPENSATING: ['ReleaseReservation.v1','ClosePaymentAttempt.v1'],
+      WAIT_REFUND: ['RefundReceipt.v1'], NEEDS_ATTENTION: ['RefundReceipt.v1'],
+    };
+    const ids: string[] = [];
+    for (const kind of kinds[saga.state] ?? []) {
+      const id = await this.replay(db, saga, kind, cause);
+      if (id) ids.push(id);
+    }
+    if (!ids.length || booking.state === 'CONFIRMED') {
+      throw new ApiError(409, 'INVALID_STATE', 'There is no operation to recover in this state.');
+    }
+    return ids;
+  }
+
+  async completeClosure(db: PoolClient, booking: Booking, saga: Saga): Promise<string[]> {
+    if (saga.state === 'COMPENSATING' && booking.receipt_id) {
+      await stageRecovery(db, booking, booking.receipt_id, booking.snapshot.totalAmount);
+    }
+    const refunds = await issueRefunds(db, booking, saga);
+    if (refunds.length) return refunds;
     if (saga.state === 'COMPENSATING' && booking.reservation_proof && booking.instructions_closed && !booking.receipt_id) {
       booking.state = 'CANCELLED';
       saga.state = booking.reason_code === 'QUOTE_SNAPSHOT_MISMATCH' ? 'NEEDS_ATTENTION' : 'COMPENSATED';
@@ -244,7 +291,14 @@ export class Bookings {
         booking.receipt_id = receipt.receiptId;
         booking.allocation_id = receipt.allocationId;
         if (saga.state !== 'WAIT_PAYMENT') {
-          if (saga.state === 'COMPENSATING') pending = await this.completeClosure(db, booking, saga);
+          if (booking.state !== 'CONFIRMED' && saga.state !== 'WAIT_CONFIRM') {
+            await stageRecovery(db, booking, receipt.receiptId, receipt.amount);
+            if (!booking.reservation_proof && saga.state !== 'COMPENSATING') {
+              pending = await this.compensate(db, booking, saga, 'LATE_PAYMENT', message.messageId);
+            } else {
+              pending = await this.completeClosure(db, booking, saga);
+            }
+          }
           break;
         }
         booking.state = 'CONFIRMING';
@@ -272,6 +326,20 @@ export class Bookings {
       case 'ReservationConfirmationRejected.v1':
         if (saga.state !== 'WAIT_CONFIRM') return [];
         pending = await this.compensate(db, booking, saga, 'CONFIRM_REJECTED', message.messageId);
+        break;
+      case 'ReceiptRequiresRefund.v1':
+        if (booking.state === 'CONFIRMED') return [];
+        await stageRecovery(db, booking, message.payload.receiptId, message.payload.amount);
+        if (!booking.reservation_proof && ['FAILED','COMPENSATED','NEEDS_ATTENTION'].includes(saga.state)) {
+          pending = await this.compensate(db, booking, saga, 'LATE_PAYMENT', message.messageId);
+        } else {
+          pending = await this.completeClosure(db, booking, saga);
+        }
+        break;
+      case 'RefundPending.v1':
+      case 'RefundSucceeded.v1':
+      case 'RefundRequiresAttention.v1':
+        await applyRefund(db, booking, saga, message);
         break;
       case 'ReceiptReviewOpened.v1':
         if (!booking.financial_issues.some(issue => issue.reviewId === message.payload.reviewId)) {
@@ -303,9 +371,15 @@ export class Bookings {
       }
       case 'ReservationReleaseRejected.v1':
         if (booking.state === 'CONFIRMED') return [];
-        booking.state = 'MANUAL_REVIEW';
-        saga.state = 'NEEDS_ATTENTION';
-        booking.reason_code = message.payload.reason;
+        if (booking.allocation_id && booking.receipt_id) {
+          booking.state = 'CONFIRMING';
+          saga.state = 'WAIT_CONFIRM';
+          saga.step_deadline = await dbNow(db);
+        } else {
+          booking.state = 'MANUAL_REVIEW';
+          saga.state = 'NEEDS_ATTENTION';
+          booking.reason_code = message.payload.reason;
+        }
         break;
       default:
         return [];
@@ -314,7 +388,39 @@ export class Bookings {
     return pending;
   }
 
+  private async recoverConfirm(id: string, sagaId: string): Promise<void> {
+    const current = await readBooking(this.pool, id);
+    const view = await this.participants.reservation(current.reservation_id, sagaId).catch(() => undefined);
+    await transaction(this.pool, async db => {
+      const booking = await readBooking(db, id, true);
+      const saga = await readSaga(db, id);
+      const at = await dbNow(db);
+      if (saga.state !== 'WAIT_CONFIRM' || !saga.step_deadline || saga.step_deadline > at) return;
+      const matches = view?.bookingId === booking.id && view.reservationId === booking.reservation_id &&
+        view.roomId === booking.room_id && view.version >= (booking.reservation_version ?? 0);
+      if (matches && view.reservation?.state === 'CONFIRMED' && view.reservation.confirmedAt && booking.allocation_id) {
+        booking.state = 'CONFIRMED';
+        booking.reason_code = null;
+        booking.confirmed_at = new Date(view.reservation.confirmedAt);
+        booking.reservation_version = view.version;
+        saga.state = 'COMPLETED';
+        saga.step_deadline = null;
+        await step(db, saga.id, 'INVENTORY_CONFIRM_RECONCILED', undefined, { version: view.version });
+      } else if (matches && view.intentStatus === 'CLOSED') {
+        await this.compensate(db, booking, saga, 'CONFIRM_REJECTED');
+      } else {
+        if (matches) await this.replay(db, saga, 'ConfirmReservation.v1');
+        saga.step_deadline = new Date(at.getTime() + 3000);
+      }
+      await save(db, booking, saga);
+    });
+  }
+
   private async sweep(): Promise<void> {
+    const confirmations = await this.pool.query<{ id: string; booking_id: string }>(
+      "SELECT id,booking_id FROM booking_sagas WHERE state='WAIT_CONFIRM' AND step_deadline<=clock_timestamp() ORDER BY step_deadline LIMIT 4",
+    );
+    await Promise.allSettled(confirmations.rows.map(item => this.recoverConfirm(item.booking_id, item.id)));
     const { rows } = await this.pool.query<{ booking_id: string }>(
       "SELECT booking_id FROM booking_sagas WHERE state IN ('WAIT_HOLD','WAIT_CUSTOMER_PAYMENT','WAIT_PAYMENT') AND step_deadline <= clock_timestamp() ORDER BY step_deadline LIMIT 30",
     );

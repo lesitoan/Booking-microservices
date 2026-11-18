@@ -4,7 +4,7 @@ import { ApiError } from '../../../../packages/technical/http';
 import { upstreamFor } from './routes';
 
 const forwardHeaders = ['content-type', 'idempotency-key', 'if-match', 'traceparent', 'authorization'];
-const returnHeaders = ['content-type', 'cache-control', 'retry-after', 'etag', 'location'];
+const returnHeaders = ['content-type', 'cache-control', 'retry-after', 'etag', 'location', 'x-correlation-id'];
 const originMethods = 'GET, POST, PATCH, PUT, DELETE, OPTIONS';
 const originHeaders = 'Authorization, Content-Type, Idempotency-Key, If-Match, X-Correlation-Id, traceparent';
 

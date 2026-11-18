@@ -387,3 +387,96 @@ test('Cancellation and payment serialize on the same booking', async () => {
   assert.equal(calendar.status, 200);
   assert.deepEqual(calendar.body.data.reservations.map(item => item.state), ['RELEASED']);
 });
+
+
+const { execFileSync } = require('node:child_process');
+function container(service, script, ...args) {
+  assert.equal(process.env.APP_PROFILE, 'test');
+  return execFileSync('docker', ['compose', '--env-file', '.env.booking-test', 'exec', '-T', service,
+    'node', '-e', script, ...args], { encoding: 'utf8' }).trim();
+}
+
+function paymentFixture(path, json = {}) {
+  return Number(container('payment', `
+fetch('http://localhost:3000' + process.argv[1], {
+  method:'POST', headers:{ Authorization:'Apikey '+process.env.TEST_WEBHOOK_KEY,'Content-Type':'application/json' },
+  body:process.argv[2]
+}).then(async r=>{ await r.body.cancel(); console.log(r.status); }).catch(()=>{process.exitCode=1;});
+`, path, JSON.stringify(json)));
+}
+
+test('A deterministic decline compensates both services and frees the room', async () => {
+  const booking = await createTestBooking();
+  const paid = await booking.mutate('pay');
+  const instruction = await waitForPayment(paid.body.data.statusUrl, booking.customer);
+  assert.ok(instruction.instruction);
+  const testRoute = '/test/v1/payment/attempts/' + instruction.attemptId + '/decline';
+  assert.equal((await request('POST', testRoute, { body: {} })).status, 404);
+  assert.equal(paymentFixture(testRoute), 202);
+  const closed = await pollBooking(booking.read, ['CANCELLED']);
+  assert.equal(closed.reasonCode, 'PAYMENT_DECLINED');
+  const calendars = await request('GET', api + '/admin/rooms/' + booking.roomId +
+    '/calendar?fromDate=' + dateAfter(51) + '&toDate=' + dateAfter(52), { token: booking.admin });
+  assert.deepEqual(calendars.body.data.reservations.map(item => item.state), ['RELEASED']);
+  const sagas = await request('GET', api + '/admin/sagas?state=COMPENSATED', { token: booking.admin });
+  assert.equal(sagas.status, 200);
+  const saga = sagas.body.data.find(item => item.bookingId === closed.bookingId);
+  assert.ok(saga);
+  const timeline = await request('GET', api + '/admin/sagas/' + saga.sagaId, { token: booking.admin });
+  assert.equal(timeline.status, 200);
+  const events = timeline.body.data.timeline.map(row => row.kind);
+  assert.ok(events.indexOf('PaymentDeclined.v1') < events.indexOf('ReleaseReservation.v1'));
+  assert.ok(events.includes('ReservationClosed.v1'));
+  assert.ok(events.includes('PaymentAttemptClosed.v1'));
+  const quote = await request('POST', api + '/quotes', {
+    token: booking.customer, body: { roomId: booking.roomId, checkIn: dateAfter(51), checkOut: dateAfter(52), guestCount: 1 },
+  });
+  assert.equal(quote.status, 201);
+});
+
+test('Late receipt reconciles and refunds once despite losing the first provider response', { timeout: 45000 }, async () => {
+  const booking = await createTestBooking();
+  const pay = await booking.mutate('pay');
+  const attempt = await waitForPayment(pay.body.data.statusUrl, booking.customer);
+  const held = (await booking.read()).body.data;
+  assert.equal(container('inventory', `
+const { Pool }=require('pg');
+const pool=new Pool({connectionString:process.env.INVENTORY_DATABASE_URL});
+pool.query("UPDATE reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1 AND state='HELD'",[process.argv[1]])
+  .then(r=>console.log(r.rowCount)).catch(()=>{process.exitCode=1;}).finally(()=>pool.end());
+`, held.reservationId), '1');
+  const closed = await pollBooking(booking.read, ['CANCELLED']);
+  assert.equal(closed.reasonCode, 'HOLD_EXPIRED');
+  const transfer = sandboxFixture(attempt.instruction);
+  const outcome = await webhook(transfer);
+  assert.equal(outcome.status, 201);
+  assert.equal(outcome.body.success, false);
+  await pollBooking(booking.read, ['REFUND_PENDING']);
+  const fixtureId = randomUUID();
+  assert.equal(paymentFixture('/test/v1/payment/transactions', { fixtureId, transfer, refundOutcome: 'timeout-after-submit' }), 201);
+  const check = () => request('POST', pay.body.data.statusUrl + '/check', {
+    token: booking.customer, headers: { 'Idempotency-Key': randomUUID() },
+  });
+  const first = await check();
+  assert.equal(first.status, 202);
+  assert.equal((await check()).body.data.jobId, first.body.data.jobId);
+  const final = await pollBooking(booking.read, ['CANCELLED'], 36000);
+  assert.equal(final.confirmedAt, null);
+  const refunds = await request('GET', api + '/admin/payments/refunds?state=SUCCEEDED', { token: booking.admin });
+  assert.equal(refunds.status, 200);
+  const refund = refunds.body.data.find(item => item.bookingId === closed.bookingId);
+  assert.ok(refund);
+  const receipt = await request('GET', api + '/admin/payments/receipts/' + refund.receiptId, { token: booking.admin });
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.data.mappingState, 'MAPPED');
+  assert.deepEqual(receipt.body.data.aliases.map(alias => alias.namespace).sort(), ['API', 'WEBHOOK']);
+  assert.equal(receipt.body.data.refund.state, 'SUCCEEDED');
+  const inspected = container('payment', `
+const { Pool }=require('pg');
+const pool=new Pool({connectionString:process.env.PAYMENT_DATABASE_URL});
+pool.query('SELECT count(*)::int AS rows,max(calls) AS calls FROM test_provider_refunds WHERE transaction_id=$1',[process.argv[1]])
+  .then(r=>console.log(JSON.stringify(r.rows[0]))).catch(()=>{process.exitCode=1;}).finally(()=>pool.end());
+`, fixtureId);
+  assert.deepEqual(JSON.parse(inspected), { rows: 1, calls: 2 });
+  assert.equal((await webhook(transfer)).body.success, false);
+});

@@ -4,6 +4,7 @@ import { startMessaging } from '../../../../packages/technical/messaging';
 import { Bookings } from '../data/bookings';
 import { Participants } from '../data/participants';
 import { mountBookings } from '../entrypoints/bookings';
+import { mountSagaOperations } from '../entrypoints/admin';
 
 void run('booking', async server => {
   const pool = poolFor('booking');
@@ -11,6 +12,7 @@ void run('booking', async server => {
   const broker = startMessaging('booking', pool, (db, message) => bookings.handle(db, message));
   bookings.start();
   mountBookings(server, bookings);
+  mountSagaOperations(server, bookings);
   return {
     ready: async () => (await pool.query('SELECT 1')).rowCount === 1 && broker.ready(),
     close: async () => {
