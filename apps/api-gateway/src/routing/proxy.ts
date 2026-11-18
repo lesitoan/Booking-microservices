@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { configuredGatewayOriginList, services, serviceUrl } from '../../../../packages/technical/config';
+import { configuredGatewayOriginList, profile, services, serviceUrl } from '../../../../packages/technical/config';
 import { ApiError } from '../../../../packages/technical/http';
 import { upstreamFor } from './routes';
 
@@ -11,6 +11,9 @@ const originHeaders = 'Authorization, Content-Type, Idempotency-Key, If-Match, X
 export function mountProxy(server: Express) {
   const urls = new Map(services.map(service => [service, serviceUrl(service)]));
   const origins = configuredGatewayOriginList();
+  const budget = profile() === 'test'
+    ? { auth: 500, write: 6000, read: 30000, webhook: 600 }
+    : { auth: 60, write: 500, read: 2400, webhook: 600 };
   const limits = new Map<string, { until: number; count: number }>();
   const sweep = setInterval(() => {
     const now = Date.now();
@@ -51,7 +54,7 @@ export function mountProxy(server: Express) {
       bucket = { count: 0, until: now + 60000 };
       limits.set(key, bucket);
     }
-    if (++bucket.count > ({ auth: 60, write: 500, read: 2400, webhook: 600 }[group] ?? 60)) {
+    if (++bucket.count > budget[group]) {
       response.set('Retry-After', String(Math.ceil((bucket.until - now) / 1000)));
       throw new ApiError(429, 'RATE_LIMITED', 'Request limit exceeded.');
     }
