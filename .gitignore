@@ -1,0 +1,29 @@
+# Secrets và cấu hình cục bộ
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+secrets/
+
+# Node / build / test outputs
+node_modules/
+dist/
+build/
+coverage/
+.pnpm-store/
+*.log
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Công cụ thử SePay chỉ dùng local để tham khảo
+/tools/sepay-spike/
+
+# Dữ liệu hạ tầng cục bộ
+infra/volumes/
+
+# Máy cá nhân
+.DS_Store
+Thumbs.db

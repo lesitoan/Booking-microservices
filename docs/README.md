@@ -1,0 +1,37 @@
+# Bản đồ tài liệu dự án
+
+Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách sạn/homestay duy nhất. Hai role đăng nhập là Customer và Admin. Kiến trúc gồm API Gateway riêng, bốn service nghiệp vụ, React, PostgreSQL và RabbitMQ; thanh toán dùng SePay sandbox.
+
+**Phiên bản thiết kế: 0.3.** Đây là đặc tả cho ứng dụng dự kiến. Trạng thái triển khai và kiểm chứng được mô tả trong [README dự án](../README.md).
+
+## Thứ tự đọc
+
+| Tài liệu | Câu hỏi được trả lời |
+| --- | --- |
+| [README dự án](../README.md) | Sản phẩm giải quyết vấn đề gì, hiện có gì trong repository? |
+| [SRS](requirements/SRS.md) | Hệ thống phải làm gì và theo quy tắc nào? |
+| [Use cases](requirements/USE_CASES.md) | Từng tác nhân/hệ thống thực hiện các luồng chính và lỗi ra sao? |
+| [Kiến trúc](architecture/ARCHITECTURE.md) | Các service, dữ liệu và transaction phối hợp thế nào? |
+| [HTTP API](contracts/HTTP_API.md) | Endpoint, quyền, input/output, lỗi và idempotency? |
+| [Messages](contracts/MESSAGES.md) | Commands/results, Saga, deadline và delivery semantics? |
+| [Nghiệm thu](requirements/ACCEPTANCE.md) | Bằng chứng nào chứng minh yêu cầu đã đạt? |
+| [Checklist triển khai API](API_TASKS.md) | Cần hoàn thành những bước nào từ khởi tạo backend đến bàn giao API? |
+| [ADR](adr/README.md) | Vì sao lựa chọn kiến trúc này và chấp nhận đánh đổi nào? |
+
+## Nguồn quy định và cách đọc trạng thái
+
+- **SRS** là nguồn quy tắc nghiệp vụ, phạm vi và thông số mặc định. Kiến trúc, contracts, use cases và acceptance triển khai cùng các quy tắc đó.
+- **Kiến trúc/ADR** quy định trách nhiệm service và quyết định kỹ thuật của thiết kế hiện hành. Việc mô tả một cơ chế không đồng nghĩa cơ chế đã có mã hoặc vượt qua kiểm thử.
+- **Contracts** quy định tên message, route, trường dữ liệu và semantics replay. Thay đổi contract phải đồng bộ với use case/state machine và test tương ứng.
+- **Acceptance** là danh mục kiểm chứng, không phải báo cáo PASS. Các mã `FR-*`, `BR-*`, `NFR-*`, `UC-*`, `AT-*` được giữ ổn định để truy vết.
+
+## Tài liệu thử nghiệm và học phần
+
+| Nhóm | Nội dung / giới hạn |
+| --- | --- |
+| SePay spike (`tools/sepay-spike/README.md`, tài liệu local, không đi kèm Git) và kết quả (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git) | Công cụ/thử nghiệm độc lập; SQLite, mã BK + 4 chữ số và trạng thái của probe không phải schema/status của ứng dụng |
+| [Tổng hợp KTPM](ktpm/TONG_HOP_KIEN_THUC.md) | Tài liệu học và ví dụ kiến trúc, không phải tất cả đều nằm trong phạm vi sản phẩm |
+| [Tổng hợp KTHDV](kthdv/TONG_HOP_KIEN_THUC.md) | Tài liệu học về dịch vụ, giao tiếp, bảo mật và Saga; không thay contracts dự án |
+| File Word/PDF/Java trong `ktpm/`, `kthdv/` | Tài liệu nguồn của học phần, giữ nguyên để tham khảo |
+
+Các phương án đa cơ sở, Nginx Gateway, provider mô phỏng thường trực hoặc kiến trúc khác trong tài liệu học không phải yêu cầu triển khai. Thiết kế hiện hành dùng một cơ sở, API Gateway NestJS, Saga trong Booking, SePay trong Payment và test adapter cô lập.
