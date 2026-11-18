@@ -6,6 +6,7 @@ import { decode, routeFor, type Message, type MessageType, type Payload } from '
 import { brokerConnection, brokerUrl } from './broker';
 import { transaction } from './db';
 import { fingerprint } from './idempotency';
+import { checkpoint } from './faults';
 
 type Worker = 'inventory' | 'payment' | 'booking';
 type Handler = (db: PoolClient, message: Message) => Promise<string[]>;
@@ -118,6 +119,7 @@ async function relay(pool: Pool, publisher: Publisher, worker: Worker): Promise<
       await releaseLease(pool, row.id, leaseId, false);
       throw Error('Outbox publish failed');
     }
+    await checkpoint(pool, 'AFTER_PUBLISH_CONFIRM', row.envelope);
     await releaseLease(pool, row.id, leaseId, true);
   })).then(outcomes => {
     if (outcomes.some(outcome => outcome.status === 'rejected')) throw Error('Outbox batch incomplete');
@@ -172,6 +174,7 @@ export function startMessaging(worker: Worker, pool: Pool, handler: Handler) {
           if (message && !failure) {
             try {
               await consume(pool, message, handler);
+              await checkpoint(pool, 'AFTER_CONSUMER_COMMIT', message);
             } catch (error) {
               failure = error instanceof MessageConflict ? 'OPERATION_CONFLICT' : 'PROCESSING_ERROR';
             }

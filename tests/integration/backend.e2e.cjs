@@ -480,3 +480,79 @@ pool.query('SELECT count(*)::int AS rows,max(calls) AS calls FROM test_provider_
   assert.deepEqual(JSON.parse(inspected), { rows: 1, calls: 2 });
   assert.equal((await webhook(transfer)).body.success, false);
 });
+
+
+function armFault(service, point, type, bookingId) {
+  return container(service, `
+const db = new (require('pg').Pool)({connectionString:process.env[process.argv[1].toUpperCase()+'_DATABASE_URL']});
+db.query('INSERT INTO test_runtime_faults(point,message_type,booking_id) VALUES ($1,$2,$3)',process.argv.slice(2))
+ .then(r=>console.log(r.rowCount)).catch(error=>{console.error(error.code);process.exitCode=1;}).finally(()=>db.end());
+`, service, point, type, bookingId);
+}
+
+function queryWorker(service, sql, ...params) {
+  return JSON.parse(container(service, `
+const db = new (require('pg').Pool)({connectionString:process.env[process.argv[1].toUpperCase()+'_DATABASE_URL']});
+db.query(process.argv[2],process.argv.slice(3)).then(r=>console.log(JSON.stringify(r.rows[0])))
+  .catch(e=>{console.error(e.code);process.exitCode=1;}).finally(()=>db.end());
+`, service, sql, ...params));
+}
+
+async function retryReading(read, expected, max = 20000) {
+  const deadline = Date.now() + max;
+  while (Date.now() < deadline) {
+    try {
+      const value = await read();
+      if (expected(value)) return value;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.fail('Timed out waiting for recovery evidence');
+}
+
+test('Restart after publisher confirm and after consumer commit remains idempotent', { timeout: 40000 }, async () => {
+  const booking = await createTestBooking();
+  const bookingId = (await booking.read()).body.data.bookingId;
+  assert.equal(armFault('booking','AFTER_PUBLISH_CONFIRM','PreparePayment.v1',bookingId), '1');
+  assert.equal(armFault('payment','AFTER_CONSUMER_COMMIT','PreparePayment.v1',bookingId), '1');
+  const pay = await booking.mutate('pay');
+  assert.equal(pay.status, 202);
+  const attemptId = pay.body.data.attemptId;
+  await retryReading(
+    () => request('GET', pay.body.data.statusUrl, { token: booking.customer }),
+    result => result.status === 200 && result.body.data.instruction !== null,
+  );
+  const sql = "SELECT count(*) FILTER(WHERE sent_at IS NOT NULL)::int AS sent,count(*)::int AS commands FROM outbox WHERE envelope->>'type'='PreparePayment.v1' AND envelope->'payload'->>'bookingId'=$1";
+  await retryReading(() => queryWorker('booking',sql,bookingId), result => result.sent === 1 && result.commands === 1);
+  for (const service of ['booking','payment']) {
+    assert.deepEqual(queryWorker(service, 'SELECT count(*)::int AS fired FROM test_runtime_faults WHERE booking_id=$1 AND fired_at IS NOT NULL',bookingId), { fired:1 });
+  }
+  assert.deepEqual(queryWorker('payment',
+    'SELECT count(*)::int AS attempts FROM payment_attempts WHERE id=$1',attemptId), { attempts:1 });
+  assert.deepEqual(queryWorker('payment',
+    "SELECT count(*)::int AS operations FROM inbox_operations WHERE operation='booking:PreparePayment.v1:prepare:'||$1",attemptId), { operations:1 });
+});
+
+test('A broker outage leaves the accepted payment request in the durable outbox', { timeout: 45000 }, async () => {
+  const booking = await createTestBooking();
+  const bookingId = (await booking.read()).body.data.bookingId;
+  const docker = (...args) => execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  docker('stop','-t','1','rabbitmq');
+  let accepted;
+  try {
+    accepted = await booking.mutate('pay');
+    assert.equal(accepted.status,202);
+    const sql = "SELECT count(*)::int AS pending FROM outbox WHERE sent_at IS NULL AND envelope->>'type'='PreparePayment.v1' AND envelope->'payload'->>'bookingId'=$1";
+    assert.deepEqual(queryWorker('booking',sql,bookingId), { pending:1 });
+    assert.equal((await request('GET','/health/ready')).status,503);
+  } finally {
+    docker('start','rabbitmq');
+  }
+  await retryReading(
+    () => request('GET',accepted.body.data.statusUrl,{ token:booking.customer }),
+    result => result.status===200 && Boolean(result.body.data.instruction),30000,
+  );
+  assert.equal((await booking.read()).body.data.state,'PAYMENT_PROCESSING');
+});
