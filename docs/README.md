@@ -35,3 +35,5 @@ Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách
 | File Word/PDF/Java trong `ktpm/`, `kthdv/` | Tài liệu nguồn của học phần, giữ nguyên để tham khảo |
 
 Các phương án đa cơ sở, Nginx Gateway, provider mô phỏng thường trực hoặc kiến trúc khác trong tài liệu học không phải yêu cầu triển khai. Thiết kế hiện hành dùng một cơ sở, API Gateway NestJS, Saga trong Booking, SePay trong Payment và test adapter cô lập.
+
+- [Chạy backend ở local](DEVELOPMENT.md)

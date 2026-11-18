@@ -1,0 +1,7 @@
+{
+  "name": "@booking/payment",
+  "private": true,
+  "scripts": {
+    "start": "node ../../dist/apps/payment/src/bootstrap/main.js"
+  }
+}

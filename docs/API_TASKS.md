@@ -20,20 +20,20 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 
 ## M0. Chuẩn bị workspace và hạ tầng
 
-- [ ] **API-001** Tạo pnpm workspace và bootstrap năm ứng dụng NestJS trong `apps`. Cấu hình build, typecheck và test. Giữ ranh giới `entrypoints/core/data` cho bốn service nghiệp vụ. Đặt schema HTTP và message dùng chung trong `packages/contracts`.
-- [ ] **API-002** Chuẩn bị `.env.example`, xác thực cấu hình lúc khởi động và tách profile phát triển, kiểm thử và demo. Cấu hình upstream, DB, broker, JWT, CORS và SePay theo môi trường. Ghi hướng dẫn lấy secret qua kênh riêng và giữ giá trị thật ngoài Git, log và mã nguồn.
-- [ ] **API-003** Xác nhận môi trường PostgreSQL và RabbitMQ phục vụ phát triển. Dùng biến môi trường để kết nối hạ tầng được cấp hoặc hạ tầng test riêng. Kiểm tra TLS nếu kết nối từ xa, bốn DB với role riêng cho ứng dụng và migration, `btree_gist` ở Inventory, quyền publish/consume và giới hạn producer theo routing key.
+- [x] **API-001** Tạo pnpm workspace và bootstrap năm ứng dụng NestJS trong `apps`. Cấu hình build, typecheck và test. Giữ ranh giới `entrypoints/core/data` cho bốn service nghiệp vụ. Đặt schema HTTP và message dùng chung trong `packages/contracts`.
+- [x] **API-002** Chuẩn bị `.env.example`, xác thực cấu hình lúc khởi động và tách profile phát triển, kiểm thử và demo. Cấu hình upstream, DB, broker, JWT, CORS và SePay theo môi trường. Ghi hướng dẫn lấy secret qua kênh riêng và giữ giá trị thật ngoài Git, log và mã nguồn.
+- [x] **API-003** Xác nhận môi trường PostgreSQL và RabbitMQ phục vụ phát triển. Dùng biến môi trường để kết nối hạ tầng được cấp hoặc hạ tầng test riêng. Kiểm tra TLS nếu kết nối từ xa, bốn DB với role riêng cho ứng dụng và migration, `btree_gist` ở Inventory, quyền publish/consume và giới hạn producer theo routing key.
 - [ ] **API-004** Tạo cấu hình Compose backend để tái lập từ bản checkout sạch. Thêm migration/seed phiên bản đầu cho từng DB, named volumes và dữ liệu demo một cơ sở. Tách dữ liệu thử nghiệm gây lỗi và đo tải khỏi môi trường phát triển dùng chung.
-- [ ] **API-005** Định nghĩa định dạng lỗi, validation, phân trang, tiền nguyên VND, ngày lưu trú và thời điểm UTC, correlation ID, health live/ready và log có che dữ liệu nhạy cảm. Khởi tạo khung OpenAPI v1 và schema envelope RabbitMQ.
+- [x] **API-005** Định nghĩa định dạng lỗi, validation, phân trang, tiền nguyên VND, ngày lưu trú và thời điểm UTC, correlation ID, health live/ready và log có che dữ liệu nhạy cảm. Khởi tạo khung OpenAPI v1 và schema envelope RabbitMQ.
 
 **Điều kiện qua mốc** — Từng app có thể build, đọc cấu hình hợp lệ và báo readiness đúng với phụ thuộc của mình. Kết nối hạ tầng sẵn có chỉ xác nhận bước chuẩn bị, còn AT-58 nghiệm thu bản chạy tái lập từ checkout sạch ở M6.
 
 ## M1. Identity và đường vào qua API Gateway
 
-- [ ] **API-006** Dựng allowlist Gateway theo method/path và upstream được cấu hình. Giữ status, query, body và các header cần thiết như `Authorization`, `Set-Cookie` và `Idempotency-Key`. Chuẩn bị giới hạn body, CORS, rate limit, correlation ID và lỗi 502/504. Loại header giả danh tác nhân. Tách route webhook và các route nội bộ. Một mutation chỉ được proxy một lần cho mỗi request.
-- [ ] **API-007** Tạo migration `users`, refresh sessions, service clients và audit theo thiết kế Identity. Seed Admin theo cấu hình cục bộ. Implement đăng ký/login, chuẩn hóa email, hash Argon2id, phát access token ký bất đối xứng và xuất JWKS.
-- [ ] **API-008** Implement refresh rotation, phát hiện tái sử dụng refresh token, logout, cookie flags và kiểm tra Origin/CSRF theo hợp đồng. Cấp service token theo allowlist, audience và scope cho lời gọi nội bộ. Tích hợp guard JWT ở service sở hữu dữ liệu.
-- [ ] **API-009** Kiểm tra `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`, JWKS và cấp service token. Chạy các ca token sai, refresh đồng thời, logout và giả danh qua header. Đối chiếu AT-01–05, AT-55 và phần backend của AT-56.
+- [x] **API-006** Dựng allowlist Gateway theo method/path và upstream được cấu hình. Giữ status, query, body và các header cần thiết như `Authorization`, `Set-Cookie` và `Idempotency-Key`. Chuẩn bị giới hạn body, CORS, rate limit, correlation ID và lỗi 502/504. Loại header giả danh tác nhân. Tách route webhook và các route nội bộ. Một mutation chỉ được proxy một lần cho mỗi request.
+- [x] **API-007** Tạo migration `users`, refresh sessions, service clients và audit theo thiết kế Identity. Seed Admin theo cấu hình cục bộ. Implement đăng ký/login, chuẩn hóa email, hash Argon2id, phát access token ký bất đối xứng và xuất JWKS.
+- [x] **API-008** Implement refresh rotation, phát hiện tái sử dụng refresh token, logout, cookie flags và kiểm tra Origin/CSRF theo hợp đồng. Cấp service token theo allowlist, audience và scope cho lời gọi nội bộ. Tích hợp guard JWT ở service sở hữu dữ liệu.
+- [x] **API-009** Kiểm tra `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`, JWKS và cấp service token. Chạy các ca token sai, refresh đồng thời, logout và giả danh qua header. Đối chiếu AT-01–05, AT-55 và phần backend của AT-56.
 
 **Điều kiện qua mốc** — Customer và Admin xác thực qua Gateway. Service xử lý được token sai quyền. Route cấp service token chỉ truy cập được trong môi trường nội bộ.
 

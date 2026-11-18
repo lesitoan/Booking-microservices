@@ -1,0 +1,34 @@
+import type { Service } from '../../../../packages/technical/config';
+
+const id = '[0-9a-fA-F-]{36}';
+const v1 = '/api/v1';
+const routes: [string, string, Service][] = [
+  ['POST', '/auth/(register|login|refresh|logout)', 'identity'],
+  ['GET', '/auth/(me|\\.well-known/jwks\\.json)', 'identity'],
+  ['GET', '/(property|rooms|rooms/' + id + ')', 'inventory'],
+  ['POST', '/quotes', 'inventory'],
+  ['GET|PATCH', '/admin/property', 'inventory'],
+  ['GET|POST', '/admin/rooms', 'inventory'],
+  ['GET|PATCH', '/admin/rooms/' + id, 'inventory'],
+  ['POST', '/admin/rooms/' + id + '/archive', 'inventory'],
+  ['GET|PUT|DELETE', '/admin/rooms/' + id + '/prices', 'inventory'],
+  ['GET', '/admin/rooms/' + id + '/calendar', 'inventory'],
+  ['POST|GET', '/bookings', 'booking'],
+  ['GET', '/bookings/' + id, 'booking'],
+  ['POST', '/bookings/' + id + '/(pay|cancel)', 'booking'],
+  ['GET', '/admin/sagas(/' + id + ')?', 'booking'],
+  ['POST', '/admin/sagas/' + id + '/recover', 'booking'],
+  ['GET', '/payments/' + id, 'payment'],
+  ['POST', '/payments/' + id + '/check', 'payment'],
+  ['GET', '/admin/payments/(reviews|receipts/' + id + '|refunds(/' + id + ')?)', 'payment'],
+  ['POST', '/admin/payments/(reconcile|receipts/' + id + '/refund|refunds/' + id + '/retry)', 'payment'],
+];
+
+const routeMatchers = routes.map(([methods, path, service]) => ({
+  methods: methods.split('|'), path: new RegExp('^' + v1 + path + '$'), service,
+}));
+
+export function upstreamFor(method: string, path: string): Service | undefined {
+  if (method === 'POST' && path === '/webhooks/sepay') return 'payment';
+  return routeMatchers.find(route => route.methods.includes(method) && route.path.test(path))?.service;
+}

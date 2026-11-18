@@ -1,0 +1,7 @@
+{
+  "name": "@booking/api-gateway",
+  "private": true,
+  "scripts": {
+    "start": "node ../../dist/apps/api-gateway/src/bootstrap/main.js"
+  }
+}

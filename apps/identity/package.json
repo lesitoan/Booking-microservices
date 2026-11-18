@@ -1,0 +1,7 @@
+{
+  "name": "@booking/identity",
+  "private": true,
+  "scripts": {
+    "start": "node ../../dist/apps/identity/src/bootstrap/main.js"
+  }
+}

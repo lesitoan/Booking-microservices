@@ -6,7 +6,7 @@ Trọng tâm kỹ thuật là **không cấp trùng phòng theo khoảng ngày**
 
 ## Trạng thái repository
 
-- **Ứng dụng:** đang ở giai đoạn đặc tả và thiết kế. Các thư mục trong `apps/` chỉ có tài liệu và vị trí giữ chỗ; chưa có mã chạy, migration, Compose hoặc kiểm thử ứng dụng.
+- **Ứng dụng:** đã có workspace NestJS, Compose, migration và API Identity qua Gateway. Tiến độ API xem trong [checklist](docs/API_TASKS.md). Cách chạy xem [hướng dẫn phát triển](docs/DEVELOPMENT.md).
 - **Thử nghiệm SePay (local, không đi kèm Git):** công cụ chạy độc lập tại `tools/sepay-spike`, được ignore toàn bộ. Báo cáo ngày 18/11/2026 ghi nhận nhận tiền, webhook, retry/replay, đối soát và hoàn tiền thành công trên tài khoản VietinBank doanh nghiệp sandbox.
 - **Giới hạn bằng chứng:** thử nghiệm SePay không chứng minh Saga, Inventory hoặc hiệu năng của ứng dụng đã đạt. Chưa kiểm chứng thanh toán Live.
 

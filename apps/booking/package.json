@@ -1,0 +1,7 @@
+{
+  "name": "@booking/booking",
+  "private": true,
+  "scripts": {
+    "start": "node ../../dist/apps/booking/src/bootstrap/main.js"
+  }
+}

@@ -1,0 +1,102 @@
+import type { Express } from 'express';
+import { configuredGatewayOriginList, services, serviceUrl } from '../../../../packages/technical/config';
+import { ApiError } from '../../../../packages/technical/http';
+import { upstreamFor } from './routes';
+
+const forwardHeaders = ['content-type', 'idempotency-key', 'if-match', 'traceparent', 'authorization'];
+const returnHeaders = ['content-type', 'cache-control', 'retry-after', 'etag', 'location'];
+const originMethods = 'GET, POST, PATCH, PUT, DELETE, OPTIONS';
+const originHeaders = 'Authorization, Content-Type, Idempotency-Key, If-Match, X-Correlation-Id, traceparent';
+
+export function mountProxy(server: Express) {
+  const urls = new Map(services.map(service => [service, serviceUrl(service)]));
+  const origins = configuredGatewayOriginList();
+  const limits = new Map<string, { until: number; count: number }>();
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [key, bucket] of limits) if (bucket.until <= now) limits.delete(key);
+  }, 60000).unref();
+
+  server.use(async (request, response, next) => {
+    const path = request.path;
+    const webhook = path === '/webhooks/sepay';
+    if (!webhook && !path.startsWith('/api/v1/')) return next();
+    if (!webhook) {
+      const origin = request.get('Origin');
+      response.vary('Origin');
+      if (origin && origins.includes(origin)) {
+        response.set('Access-Control-Allow-Origin', origin).set('Access-Control-Allow-Credentials', 'true');
+        response.set('Access-Control-Expose-Headers', 'X-Correlation-Id, ETag, Retry-After, Location');
+      }
+      if (request.method === 'OPTIONS') {
+        const expected = request.get('Access-Control-Request-Method') ?? '';
+        if (!origin || !origins.includes(origin) || !upstreamFor(expected, path)) {
+          throw new ApiError(403, 'FORBIDDEN', 'CORS preflight is not allowed.');
+        }
+        response.set('Access-Control-Allow-Methods', originMethods).set('Access-Control-Allow-Headers', originHeaders);
+        response.status(204).end();
+        return;
+      }
+    }
+
+    const service = upstreamFor(request.method, path);
+    if (!service) return next();
+    const sessionAuth = service === 'identity' && /^\/api\/v1\/auth\/(login|refresh|logout|register)$/.test(path);
+    const group = webhook ? 'webhook' : sessionAuth ? 'auth' : request.method === 'GET' ? 'read' : 'write';
+    const key = (request.socket.remoteAddress ?? 'unknown') + ':' + group;
+    const now = Date.now();
+    let bucket = limits.get(key);
+    if (!bucket || bucket.until <= now) {
+      if (limits.size >= 20000) throw new ApiError(429, 'RATE_LIMITED', 'Request limit exceeded.');
+      bucket = { count: 0, until: now + 60000 };
+      limits.set(key, bucket);
+    }
+    if (++bucket.count > ({ auth: 60, write: 500, read: 2400, webhook: 600 }[group] ?? 60)) {
+      response.set('Retry-After', String(Math.ceil((bucket.until - now) / 1000)));
+      throw new ApiError(429, 'RATE_LIMITED', 'Request limit exceeded.');
+    }
+
+    const headers = new Headers();
+    headers.set('X-Correlation-Id', response.locals.correlationId);
+    for (const name of forwardHeaders) {
+      if (webhook && !['content-type', 'authorization'].includes(name)) continue;
+      const value = request.get(name);
+      if (value && (name !== 'traceparent' || /^00-[a-f0-9]{32}-[a-f0-9]{16}-[a-f0-9]{2}$/.test(value))) headers.set(name, value);
+    }
+    if (sessionAuth) {
+      for (const name of ['cookie', 'origin']) {
+        const entry = request.get(name);
+        if (entry) headers.set(name, entry);
+      }
+      headers.set('X-Forwarded-Proto', request.secure ? 'https' : 'http');
+    }
+
+    const body: Buffer | undefined = Buffer.isBuffer(request.body) ? request.body : undefined;
+    const target = new URL(urls.get(service)!);
+    target.pathname = path;
+    const queryIndex = request.originalUrl.indexOf('?');
+    if (queryIndex !== -1) target.search = request.originalUrl.slice(queryIndex);
+    const signal = AbortSignal.timeout(5000);
+    try {
+      const upstream = await fetch(target, {
+        method: request.method, headers, signal, redirect: 'manual',
+        ...(body?.length ? { body: new Uint8Array(body) } : {}),
+      });
+      const result = Buffer.from(await upstream.arrayBuffer());
+      for (const name of returnHeaders) {
+        const value = upstream.headers.get(name);
+        if (value) response.set(name, value);
+      }
+      if (sessionAuth) {
+        const cookies = upstream.headers.getSetCookie();
+        if (cookies.length) response.set('Set-Cookie', cookies);
+      }
+      response.status(upstream.status).send(result);
+    } catch {
+      throw signal.aborted
+        ? new ApiError(504, 'DEPENDENCY_TIMEOUT', 'The upstream did not respond in time.')
+        : new ApiError(502, 'DEPENDENCY_UNAVAILABLE', 'The upstream could not be reached.');
+    }
+  });
+  return () => clearInterval(sweep);
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@booking/inventory",
+  "private": true,
+  "scripts": {
+    "start": "node ../../dist/apps/inventory/src/bootstrap/main.js"
+  }
+}
