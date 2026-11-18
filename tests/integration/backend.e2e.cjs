@@ -309,9 +309,10 @@ async function createTestBooking(principal) {
   return { admin, customer, read, mutate, roomId: room.body.data.id, statusUrl, mutationMs, correlationId };
 }
 
+let fixtureSequence = Date.now() * 1000;
 function sandboxFixture(instruction, changes = {}) {
   const local = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
-  return { id: Math.floor(Date.now() * 1000 + Math.random() * 1000), gateway: 'Test Bank',
+  return { id: ++fixtureSequence, gateway: 'Test Bank',
     transactionDate: local, accountNumber: '9999999999', transferType: 'in', transferAmount: Number(instruction.amount),
     code: instruction.paymentCode, content: instruction.paymentCode, referenceCode: randomUUID(), ...changes };
 }
@@ -373,6 +374,12 @@ test('Payment webhook allocates once and booking confirms through Inventory', as
   assert.equal(calendar.status, 200);
   assert.deepEqual(calendar.body.data.reservations.map(item => item.state), ['CONFIRMED']);
   assert.equal((await webhook(legitimate)).body.success, results[0].body.success);
+  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','payment'],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],
+  });
+  await retryReading(()=>request('GET','/health/ready'),entry=>entry.status===200,12000);
+  assert.equal((await webhook(legitimate)).body.success,results[0].body.success);
+  assert.equal(queryWorker('payment','SELECT count(*)::int AS allocations FROM receipt_allocations WHERE attempt_id=$1',payment.attemptId).allocations,1);
 });
 
 test('Cancellation and payment serialize on the same booking', async () => {
@@ -723,20 +730,30 @@ test('Invalid broker payload goes to DLQ without mutating Inventory', { timeout:
 });
 
 test('Gateway rejects oversized bodies and preserves an explicit Origin allowlist', async () => {
-  const rejected = await request('POST',api+'/auth/register',{
-    body:{ description:'x'.repeat(70000) },headers:{ Connection:'close' },
+  const http = require('node:http');
+  const fresh = (path, method, headers, body) => new Promise((resolve, reject) => {
+    const incoming = http.request(base + path, { method, headers, agent:false, timeout:5000 }, response => {
+      response.resume();
+      response.once('end', () => resolve({ status:response.statusCode, headers:response.headers }));
+      response.once('error', reject);
+    });
+    incoming.once('timeout', () => incoming.destroy(Error('Gateway request timed out')));
+    incoming.once('error', reject);
+    incoming.end(body);
   });
+  const body = JSON.stringify({ description:'x'.repeat(70000) });
+  const rejected = await fresh(api+'/auth/register','POST',{
+    'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),
+  },body);
   assert.equal(rejected.status,413);
-  const preflight = await fetch(base+api+'/quotes',{
-    method:'OPTIONS',headers:{ Origin:origin,'Access-Control-Request-Method':'POST' },
-  });
+  const preflight = await fresh(api+'/quotes','OPTIONS',{ Origin:origin,'Access-Control-Request-Method':'POST' });
   assert.equal(preflight.status,204);
-  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin);
-  const external = await fetch(base+api+'/quotes',{
-    method:'OPTIONS',headers:{ Origin:'https://untrusted.example','Access-Control-Request-Method':'POST' },
+  assert.equal(preflight.headers['access-control-allow-origin'],origin);
+  const external = await fresh(api+'/quotes','OPTIONS',{
+    Origin:'https://untrusted.example','Access-Control-Request-Method':'POST',
   });
   assert.equal(external.status,403);
-  assert.equal(external.headers.get('Access-Control-Allow-Origin'),null);
+  assert.equal(external.headers['access-control-allow-origin'],undefined);
 });
 
 test('Database and broker restart preserve booking data in named volumes', { timeout: 60000 }, async () => {
@@ -795,7 +812,7 @@ test('Booking rejects expired and foreign quotes and atomically admits one same-
 });
 
 
-test('Admin cannot refund the allocation and cannot create a second refund after provider rejection', { timeout:35000 }, async () => {
+test('Admin refunds only an eligible review receipt and preserves a confirmed booking', { timeout:45000 }, async () => {
   const booking=await createTestBooking();
   const accepted=await booking.mutate('pay');
   const attempt=await waitForPayment(accepted.body.data.statusUrl,booking.customer);
@@ -839,6 +856,23 @@ test('Admin cannot refund the allocation and cannot create a second refund after
     token:booking.admin,body:{reason:'Try terminal refund'},headers:{'Idempotency-Key':randomUUID()},
   });
   assert.equal(retry.body.error.code,'REFUND_REQUIRES_REVIEW');
+
+  const second=sandboxFixture(attempt.instruction);
+  assert.equal((await webhook(second)).body.success,false);
+  assert.equal(paymentFixture('/test/v1/payment/transactions',{fixtureId:randomUUID(),transfer:second}),201);
+  const { receiptId:secondId }=queryWorker('payment',
+    "SELECT id AS \"receiptId\" FROM receipts WHERE attempt_id=$1 AND reference=$2 AND disposition='EXTRA_PAYMENT'",
+    attempt.attemptId,second.referenceCode);
+  assert.equal((await request('POST',route+'/reconcile',{
+    token:booking.admin,body:{receiptId:secondId,reason:'Match second review receipt'},
+    headers:{'Idempotency-Key':randomUUID()},
+  })).status,202);
+  await retryReading(()=>request('GET',route+'/receipts/'+secondId,{token:booking.admin}),
+    result=>result.status===200&&result.body.data.mappingState==='MAPPED',10000);
+  const secondRefund=await refund(secondId,booking.admin);
+  assert.equal(secondRefund.status,202);
+  await retryReading(()=>request('GET',route+'/refunds/'+secondRefund.body.data.refundId,{token:booking.admin}),
+    result=>result.status===200&&result.body.data.state==='SUCCEEDED',16000);
   assert.equal((await booking.read()).body.data.state,confirmed.state);
 });
 
@@ -966,21 +1000,21 @@ test('A confirmed reservation is recovered from Inventory before its delayed res
   }
 });
 
-test('Compensation waits while Inventory is offline and resumes after it restarts', { timeout:35000 }, async () => {
+test('Compensation waits while Inventory is offline and resumes after it restarts', { timeout:45000 }, async () => {
   const booking=await createTestBooking();
   const id=(await booking.read()).body.data;
   const docker=(...args)=>execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
-  docker('stop','-t','1','inventory');
   try {
+    docker('stop','-t','1','inventory');
     assert.ok([502,504].includes((await request('GET',api+'/property')).status));
     assert.equal((await booking.mutate('cancel')).status,202);
     await retryReading(()=>queryWorker('booking','SELECT instructions_closed FROM bookings WHERE id=$1',id.bookingId),
       result=>result.instructions_closed,7000);
     assert.equal((await booking.read()).body.data.state,'CANCELLING');
   } finally {
-    docker('start','inventory');
+    docker('up','--no-build','--no-deps','-d','--wait','--scale','inventory=2','inventory');
   }
   await retryReading(booking.read,result=>result.body.data?.state==='CANCELLED',22000);
   assert.equal(queryWorker('inventory','SELECT state FROM reservations WHERE id=$1',id.reservationId).state,'RELEASED');

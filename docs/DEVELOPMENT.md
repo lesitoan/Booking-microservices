@@ -1,6 +1,6 @@
 # Chạy backend ở local
 
-Cần Node.js 24, pnpm 11.25 và Docker Compose v2 trở lên. Từ thư mục gốc chạy:
+Cần Node.js 24, pnpm 11.25 và Docker Compose v2 trở lên. Chạy các lệnh dưới đây từ thư mục gốc.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -26,7 +26,7 @@ docker compose --env-file .env.booking-test down
 
 Profile test dùng cổng 18080, DB, broker và volume riêng. Chỉ chạy tạo môi trường một lần cho mỗi profile. Lệnh `down` giữ dữ liệu trong named volumes. Đổi file credential của một môi trường đang dùng cần cập nhật DB/role/broker tương ứng. Các luồng SePay sandbox sẽ dùng cấu hình riêng của Payment.
 
-Khi phát triển trực tiếp bằng Node, chạy `pnpm build` rồi dùng `pnpm --filter @booking/<tên-app> start` với biến môi trường phù hợp. URL DB, broker và upstream khi đó phải trỏ đến các endpoint mà máy này truy cập được; tên host bên trong Compose chỉ có hiệu lực trong mạng Compose.
+Khi phát triển trực tiếp bằng Node, chạy `pnpm build` rồi dùng `pnpm --filter @booking/<tên-app> start` với biến môi trường phù hợp. URL DB, broker và upstream khi đó phải trỏ đến các endpoint mà máy này truy cập được. Tên host bên trong Compose chỉ có hiệu lực trong mạng Compose.
 
 
 ## Kiểm thử tranh phòng
@@ -56,7 +56,7 @@ Với mutation trả `202`, dùng `statusUrl` và đọc lại khoảng 2 giây 
 
 ## SePay Test Mode
 
-Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, đặt `PAYMENT_ADAPTER=sandbox` trong file môi trường dev và điền `SEPAY_WEBHOOK_KEY`, `SEPAY_SANDBOX_API_TOKEN`, `SEPAY_BANK_CODE`, `SEPAY_BANK_NAME` và `SEPAY_ACCOUNT_NUMBER`. Có thể thêm `SEPAY_BANK_ACCOUNT_ID` nếu đã biết UUID API v2 để giới hạn query tại provider. Backend dùng host sandbox và lưu credential ở Payment. SePay ra mã `code` từ nội dung chuyển khoản khi bật quy tắc có tiền tố `BK` và cho phép 8 chữ số.
+Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, đặt `PAYMENT_ADAPTER=sandbox` trong file môi trường dev và điền `SEPAY_WEBHOOK_KEY`, `SEPAY_SANDBOX_API_TOKEN`, `SEPAY_BANK_CODE`, `SEPAY_BANK_NAME` và `SEPAY_ACCOUNT_NUMBER`. Có thể thêm `SEPAY_BANK_ACCOUNT_ID` nếu đã biết UUID API v2 để giới hạn query tại provider. Backend dùng host sandbox và lưu credential ở Payment. Có thể nạp cấu hình bằng nhiều cờ `--env-file`, với tệp đè sandbox đặt cuối. SePay sinh trường mã `code` từ nội dung chuyển khoản khi bật quy tắc có tiền tố `BK` và cho phép 8 chữ số.
 
 - Cấu hình webhook sandbox dùng **API Key** và **Dùng để xác thực thanh toán**, trỏ tới `POST /webhooks/sepay`. Có thể dùng [SePay CLI listen](https://developer.sepay.vn/vi/agents/cli/webhook-listen) với Gateway ở `localhost:8080`.
 - `node --env-file=.env.booking tests/integration/sepay-sandbox.cjs prepare` tạo booking giữ chỗ và in mã chuyển khoản cùng số tiền thử. Sau mô phỏng giao dịch trong Test Mode, chạy script với `report` hoặc `watch CONFIRMED` để đọc kết quả.

@@ -2,7 +2,7 @@
 
 Checklist này theo dõi phần backend P0 của hệ thống đặt phòng theo đêm cho một cơ sở. Phạm vi gồm API Gateway, Identity, Inventory, Booking, Payment, API quản trị, tích hợp SePay sandbox và kiểm thử liên dịch vụ. Mốc kết thúc là API đủ để frontend hoặc công cụ kiểm thử gọi qua Gateway và xác minh các luồng P0. Giao diện React và nghiệm thu UI được theo dõi riêng trong SRS.
 
-Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành khi có mã triển khai và kết quả kiểm thử tương ứng. Mã `AT-*` dẫn tới kịch bản nghiệm thu hiện có. Thứ tự các mốc phản ánh phụ thuộc kỹ thuật.
+Checklist ghi tiến độ triển khai và kiểm thử của từng hạng mục. Ô được đánh dấu sau khi có mã và kết quả kiểm thử tương ứng. Mã `AT-*` dẫn tới kịch bản nghiệm thu hiện có. Thứ tự các mốc phản ánh phụ thuộc kỹ thuật.
 
 - [Yêu cầu nghiệp vụ và chất lượng](requirements/SRS.md)
 - [Hợp đồng HTTP v1](contracts/HTTP_API.md) và [hợp đồng RabbitMQ v1](contracts/MESSAGES.md)
@@ -49,45 +49,47 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 
 ## M3. Booking, giữ chỗ và nền tảng Saga
 
-- [ ] **API-015** Tạo topology RabbitMQ v1, durable queues, quyền riêng cho Inventory/Booking/Payment, retry và DLQ. Implement Outbox relay có publisher confirm và xử lý unroutable message. Consumer kiểm tra schema và operation key, ghi inbox và thay đổi nghiệp vụ cùng transaction rồi mới ACK.
-- [ ] **API-016** Implement Inventory xử lý `HoldRoom`, `ConfirmReservation` và `ReleaseReservation`. Áp dụng exclusion constraint cùng transaction và khóa phù hợp. Dùng thời gian DB cho deadline. Lưu kết quả thao tác để replay và lưu intent đóng khi Release đến trước Hold. Thêm worker quét giữ chỗ hết hạn và route đọc reservation/closed proof nội bộ.
+- [x] **API-015** Tạo topology RabbitMQ v1, durable queues, quyền riêng cho Inventory/Booking/Payment, retry và DLQ. Implement Outbox relay có publisher confirm và xử lý unroutable message. Consumer kiểm tra schema và operation key, ghi inbox và thay đổi nghiệp vụ cùng transaction rồi mới ACK.
+- [x] **API-016** Implement Inventory xử lý `HoldRoom`, `ConfirmReservation` và `ReleaseReservation`. Áp dụng exclusion constraint cùng transaction và khóa phù hợp. Dùng thời gian DB cho deadline. Lưu kết quả thao tác để replay và lưu intent đóng khi Release đến trước Hold. Thêm worker quét giữ chỗ hết hạn và route đọc reservation/closed proof nội bộ.
 - [x] **API-017** Tạo migration booking, Saga, bước thực thi, workflow phục hồi và idempotency. Implement `POST /bookings`, `GET /bookings` và `GET /bookings/{id}`. Lấy quote từ Inventory, kiểm tra chủ sở hữu, bảo vệ việc dùng quote một lần và ghi booking cùng `HoldRoom` outbox. Trả `202` kèm `statusUrl`, rồi xử lý kết quả giữ chỗ bất đồng bộ.
-- [ ] **API-018** Kiểm tra quote hết hạn hoặc dùng lại, request trùng key, cùng key khác payload, khoảng ngày giáp ranh, các phòng độc lập và hold hết hạn. Chạy bài tranh chấp gồm 100 khách, hai instance Inventory và 20 vòng độc lập theo NFR-01. Đối chiếu AT-11, AT-14–19 và AT-23–25 cho phần Inventory. Ghi lại kết quả DB cuối cùng.
+- [x] **API-018** Kiểm tra quote hết hạn hoặc dùng lại, request trùng key, cùng key khác payload, khoảng ngày giáp ranh, các phòng độc lập và hold hết hạn. Chạy bài tranh chấp gồm 100 khách, hai instance Inventory và 20 vòng độc lập theo NFR-01. Đối chiếu AT-11, AT-14–19 và AT-23–25 cho phần Inventory. Ghi lại kết quả DB cuối cùng.
 
 **Điều kiện qua mốc** — Tạo booking từ quote thật qua Gateway dẫn đến hold hợp lệ 10 phút hoặc kết quả từ chối có lý do. Mỗi vòng tranh chấp cùng phòng và khoảng ngày chỉ có một hold thành công.
 
 ## M4. Thanh toán và xác nhận booking
 
 - [x] **API-019** Implement `POST /bookings/{id}/pay` và consumer `PreparePayment`. Mỗi booking có một attempt và mã chuyển khoản duy nhất theo BR-22. Cùng key trả lại response gốc. Khi đang xử lý thanh toán, key mới trả attempt hiện có. Thêm `GET /payments/{attemptId}` để đọc QR, số tiền, mã chuyển khoản và deadline theo quyền.
-- [ ] **API-020** Tích hợp adapter SePay sandbox. Kiểm tra cấu hình nhận diện `BK` + 8 chữ số cho ứng dụng. Route `POST /webhooks/sepay` chuyển raw body và header xác thực qua Gateway. Payment kiểm tra API Key, phân loại giao dịch tiền vào/ra, account, code và amount. Ghi receipt, allocation, verdict và outbox cùng transaction. Replay callback trả verdict đã lưu.
+- [x] **API-020** Tích hợp adapter SePay sandbox. Kiểm tra cấu hình nhận diện `BK` + 8 chữ số cho ứng dụng. Route `POST /webhooks/sepay` chuyển raw body và header xác thực qua Gateway. Payment kiểm tra API Key, phân loại giao dịch tiền vào/ra, account, code và amount. Ghi receipt, allocation, verdict và outbox cùng transaction. Replay callback trả verdict đã lưu.
 - [x] **API-021** Nối `PaymentSucceeded` với `ConfirmReservation` và lưu kết quả `ReservationConfirmed` vào Booking. Cập nhật snapshot và allowed actions trong API đọc. Trạng thái `CONFIRMED` cần kết quả xác nhận có thẩm quyền từ Inventory.
-- [ ] **API-022** Chạy luồng trọn vẹn qua Gateway và SePay sandbox. Kiểm tra double click pay, sai tiền, sai mã, tiền ra, webhook sai key, callback lặp và hai khoản đúng cùng mã. Đối chiếu AT-12, AT-20, AT-28–31, AT-35 và AT-50. Lưu timeline từ request đầu tới reservation/booking confirmed.
+- [x] **API-022** Chạy luồng trọn vẹn qua Gateway và SePay sandbox. Kiểm tra double click pay, sai tiền, sai mã, tiền ra, webhook sai key, callback lặp và hai khoản đúng cùng mã. Đối chiếu AT-12, AT-20, AT-28–31, AT-35 và AT-50. Lưu timeline từ request đầu tới reservation/booking confirmed.
 
 **Điều kiện qua mốc** — Một giao dịch sandbox hợp lệ qua callback tạo đúng một allocation và một xác nhận phòng. Gửi lặp hoặc giao dịch không hợp lệ giữ nguyên các bất biến này.
 
 ## M5. Hủy, đối soát, hoàn tiền và phục hồi
 
-- [ ] **API-023** Implement `POST /bookings/{id}/cancel`, tranh chấp pay/cancel và nhánh test adapter báo decline xác định. Đóng reservation và hướng dẫn chuyển khoản, kể cả lệnh Release/Close đến trước Hold/Prepare. Chờ kết quả đóng theo hợp đồng trước khi báo đã bù trừ. Đối chiếu AT-13 và AT-21–25.
-- [ ] **API-024** Implement worker đối soát SePay với cursor, phân trang, cửa sổ overlap và dedup giữa webhook ID và API UUID. Giữ receipt khác nhau dù trùng bank reference. Chuyển mapping mơ hồ sang review. Thêm `POST /payments/{attemptId}/check` với idempotency và cooldown theo hợp đồng. Đối chiếu AT-32–35.
-- [ ] **API-025** Implement nhánh receipt đến muộn hoặc xác nhận phòng bị từ chối. Dùng read nội bộ và kết quả Inventory đã đóng intent/reservation để chứng minh có thể hoàn. Nếu confirm đã commit nhưng kết quả đến chậm, giữ xác nhận sau đối soát. Booking đã confirmed giữ nguyên khi có khoản thu thừa cần review. Đối chiếu AT-26, AT-27, AT-39 và AT-41.
-- [ ] **API-026** Implement refund cho Booking recovery và Admin review. Lưu refund intent, giữ hạn mức dưới khóa và dùng cùng provider key khi kết quả chưa rõ. Theo dõi trạng thái qua API SePay, giữ `UNKNOWN`/`PENDING` khi thiếu kết luận và chuyển review khi lỗi cuối theo P0. Thử hoàn sandbox và các ca timeout, restart, cạnh tranh và replay theo AT-36–39.
-- [ ] **API-027** Hoàn thành các route đọc nội bộ phục vụ phục hồi và toàn bộ route Admin ở mục 6 hợp đồng HTTP. Bao phủ xem Saga/timeline, recover, receipt review, reconcile, refund và retry. Áp dụng role, scope, reason, idempotency, kiểm tra phiên bản và audit theo từng route.
-- [ ] **API-028** Chạy kiểm thử broker ngừng sau commit, relay mất tiến trình sau confirm, consumer mất tiến trình trước ACK, Booking restart, Inventory gián đoạn lúc bù trừ, message lỗi và replay được phân quyền. Kiểm tra test adapter và fault hook chỉ hoạt động trong profile test. Đối chiếu AT-42–52 và AT-60.
+- [x] **API-023** Implement `POST /bookings/{id}/cancel`, tranh chấp pay/cancel và nhánh test adapter báo decline xác định. Đóng reservation và hướng dẫn chuyển khoản, kể cả lệnh Release/Close đến trước Hold/Prepare. Chờ kết quả đóng theo hợp đồng trước khi báo đã bù trừ. Đối chiếu AT-13 và AT-21–25.
+- [x] **API-024** Implement worker đối soát SePay với cursor, phân trang, cửa sổ overlap và dedup giữa webhook ID và API UUID. Giữ receipt khác nhau dù trùng bank reference. Chuyển mapping mơ hồ sang review. Thêm `POST /payments/{attemptId}/check` với idempotency và cooldown theo hợp đồng. Đối chiếu AT-32–35.
+- [x] **API-025** Implement nhánh receipt đến muộn hoặc xác nhận phòng bị từ chối. Dùng read nội bộ và kết quả Inventory đã đóng intent/reservation để chứng minh có thể hoàn. Nếu confirm đã commit nhưng kết quả đến chậm, giữ xác nhận sau đối soát. Booking đã confirmed giữ nguyên khi có khoản thu thừa cần review. Đối chiếu AT-26, AT-27, AT-39 và AT-41.
+- [x] **API-026** Implement refund cho Booking recovery và Admin review. Lưu refund intent, giữ hạn mức dưới khóa và dùng cùng provider key khi kết quả chưa rõ. Theo dõi trạng thái qua API SePay, giữ `UNKNOWN`/`PENDING` khi thiếu kết luận và chuyển review khi lỗi cuối theo P0. Thử hoàn sandbox và các ca timeout, restart, cạnh tranh và replay theo AT-36–39.
+- [x] **API-027** Hoàn thành các route đọc nội bộ phục vụ phục hồi và toàn bộ route Admin ở mục 6 hợp đồng HTTP. Bao phủ xem Saga/timeline, recover, receipt review, reconcile, refund và retry. Áp dụng role, scope, reason, idempotency, kiểm tra phiên bản và audit theo từng route.
+- [x] **API-028** Chạy kiểm thử broker ngừng sau commit, relay mất tiến trình sau confirm, consumer mất tiến trình trước ACK, Booking restart, Inventory gián đoạn lúc bù trừ, message lỗi và replay được phân quyền. Kiểm tra test adapter và fault hook chỉ hoạt động trong profile test. Đối chiếu AT-42–52 và AT-60.
 
 **Điều kiện qua mốc** — Decline nhả phòng và kết thúc Saga đúng trạng thái. Khoản đến muộn được hoàn hoặc chuyển review đúng lý do. Sau lỗi và restart có thể phục hồi từ DB/broker với cùng định danh nghiệp vụ, giữ một lần tác dụng cho mỗi operation.
 
 ## M6. Nghiệm thu và bàn giao API
 
-- [ ] **API-029** Đối chiếu từng method/path trong hợp đồng HTTP, gồm public, Customer, Admin, webhook và internal. So sánh OpenAPI v1 với route thật, request/response, auth, status, phân trang, idempotency và error codes. Xác thực schema message, ví dụ và khả năng tương thích khi thêm field tùy chọn.
-- [ ] **API-030** Kiểm tra phân quyền từ Gateway đến service sở hữu. Chạy ca đọc booking/payment người khác, Admin guard, scope nội bộ, Origin/CSRF, header giả, body limit, rate limit, passthrough webhook và phân vùng demo/test. Kiểm tra audit và correlation xuyên HTTP/RabbitMQ, gồm các chỉ báo outbox, Saga, retry/DLQ và refund tồn đọng theo NFR-19–20.
-- [ ] **API-031** Dựng từ checkout sạch bằng Compose, cấu hình môi trường, chạy migration và seed, kiểm tra health, quyền DB/broker và phục hồi sau restart với named volumes. Kiểm tra route được phép qua Gateway, lỗi upstream và giới hạn truy cập DB/broker ở demo. Đối chiếu AT-58–60 và AT-63.
-- [ ] **API-032** Đo availability, thời gian chấp nhận mutation và thời gian từ commit receipt hợp lệ đến confirm theo NFR-08–10. Ghi profile, dữ liệu, tải, throughput, p50/p95/p99, lỗi kỹ thuật/lỗi nghiệp vụ và bất biến sau thử. Dùng môi trường cô lập và test adapter cho tải, giữ kiểm chứng SePay riêng theo AT-61–62.
-- [ ] **API-033** Bàn giao file OpenAPI, hướng dẫn cấu hình/khởi động/migration/seed và ví dụ gọi cho Customer và Admin. Có script hoặc bộ request chạy được cho luồng thành công, decline, hủy trước thanh toán, tiền muộn và refund. Tài liệu nêu cách đọc `202`, `statusUrl`, thời điểm polling và cách gửi lại idempotency key.
-- [ ] **API-034** Lập báo cáo truy vết các yêu cầu backend đến route, message, test và bằng chứng. Ghi `PASS`, `FAIL`, `BLOCKED` hoặc `NOT_RUN` kèm giới hạn. AT-53/54 có phần kiểm thử giao diện được nghiệm thu riêng, các kiểm tra quyền phía API vẫn thuộc mốc này.
+- [x] **API-029** Đối chiếu từng method/path trong hợp đồng HTTP, gồm public, Customer, Admin, webhook và internal. So sánh OpenAPI v1 với route thật, request/response, auth, status, phân trang, idempotency và error codes. Xác thực schema message, ví dụ và khả năng tương thích khi thêm field tùy chọn.
+- [x] **API-030** Kiểm tra phân quyền từ Gateway đến service sở hữu. Chạy ca đọc booking/payment người khác, Admin guard, scope nội bộ, Origin/CSRF, header giả, body limit, rate limit, passthrough webhook và phân vùng demo/test. Kiểm tra audit và correlation xuyên HTTP/RabbitMQ, gồm các chỉ báo outbox, Saga, retry/DLQ và refund tồn đọng theo NFR-19–20.
+- [x] **API-031** Dựng từ checkout sạch bằng Compose, cấu hình môi trường, chạy migration và seed, kiểm tra health, quyền DB/broker và phục hồi sau restart với named volumes. Kiểm tra route được phép qua Gateway, lỗi upstream và giới hạn truy cập DB/broker ở demo. Đối chiếu AT-58–60 và AT-63.
+- [x] **API-032** Đo availability, thời gian chấp nhận mutation và thời gian từ commit receipt hợp lệ đến confirm theo NFR-08–10. Ghi profile, dữ liệu, tải, throughput, p50/p95/p99, lỗi kỹ thuật/lỗi nghiệp vụ và bất biến sau thử. Dùng môi trường cô lập và test adapter cho tải, giữ kiểm chứng SePay riêng theo AT-61–62.
+- [x] **API-033** Bàn giao file OpenAPI, hướng dẫn cấu hình/khởi động/migration/seed và ví dụ gọi cho Customer và Admin. Có script hoặc bộ request chạy được cho luồng thành công, decline, hủy trước thanh toán, tiền muộn và refund. Tài liệu nêu cách đọc `202`, `statusUrl`, thời điểm polling và cách gửi lại idempotency key.
+- [x] **API-034** Lập báo cáo truy vết các yêu cầu backend đến route, message, test và bằng chứng. Ghi `PASS`, `FAIL`, `BLOCKED` hoặc `NOT_RUN` kèm giới hạn. AT-53/54 có phần kiểm thử giao diện được nghiệm thu riêng, các kiểm tra quyền phía API vẫn thuộc mốc này.
 
 ## Tiêu chí hoàn thành phần API
 
-- [ ] Tất cả route backend P0 tại HTTP_API v1 và command/result v1 liên quan chạy đúng hợp đồng. Bộ kiểm thử xác nhận quyền, dữ liệu và trạng thái cuối, kể cả request replay.
-- [ ] Bản checkout sạch có thể khởi động API, DB, broker, chạy migration và seed theo hướng dẫn. Người đọc có thể gọi thử qua Gateway bằng cấu hình mẫu và credential được cấp riêng.
-- [ ] Có bằng chứng cho các luồng thành công, decline nhả phòng, hủy/hết hạn, tranh phòng, refund tiền muộn, đối soát và phục hồi. Các ca P0 còn `FAIL`, `BLOCKED` hoặc `NOT_RUN` được ghi là hạng mục chưa hoàn thành.
-- [ ] Có OpenAPI, ví dụ request, báo cáo nghiệm thu và số đo theo SRS để đối chiếu kết quả. Bằng chứng nộp kèm đã che dữ liệu nhạy cảm.
+Các kết quả được ghi trong [báo cáo nghiệm thu API](API_ACCEPTANCE_REPORT.md).
+
+- [x] Tất cả route backend P0 tại HTTP_API v1 và command/result v1 liên quan chạy đúng hợp đồng. Bộ kiểm thử xác nhận quyền, dữ liệu và trạng thái cuối, kể cả request replay.
+- [x] Bản checkout sạch có thể khởi động API, DB, broker, chạy migration và seed theo hướng dẫn. Người đọc có thể gọi thử qua Gateway bằng cấu hình mẫu và credential được cấp riêng.
+- [x] Có bằng chứng cho các luồng thành công, decline nhả phòng, hủy/hết hạn, tranh phòng, refund tiền muộn, đối soát và phục hồi. Các ca P0 còn `FAIL`, `BLOCKED` hoặc `NOT_RUN` được ghi là hạng mục chưa hoàn thành.
+- [x] Có OpenAPI, ví dụ request, báo cáo nghiệm thu và số đo theo SRS để đối chiếu kết quả. Bằng chứng nộp kèm đã che dữ liệu nhạy cảm.

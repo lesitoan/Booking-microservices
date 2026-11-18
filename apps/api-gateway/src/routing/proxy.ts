@@ -69,6 +69,7 @@ export function mountProxy(server: Express) {
     for (const name of forwardHeaders) {
       if (webhook && !['content-type', 'authorization'].includes(name)) continue;
       const value = request.get(name);
+      if (name === 'authorization' && !webhook && !value?.startsWith('Bearer ')) continue;
       if (value && (name !== 'traceparent' || /^00-[a-f0-9]{32}-[a-f0-9]{16}-[a-f0-9]{2}$/.test(value))) headers.set(name, value);
     }
     if (sessionAuth) {
