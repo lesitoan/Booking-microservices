@@ -136,6 +136,41 @@ export class Bookings {
     };
   }
 
+  async pay(db: PoolClient, id: string, owner: string, correlationId: string) {
+    const booking = await readBooking(db, id, true);
+    if (booking.owner_id !== owner) throw notFound();
+    const saga = await readSaga(db, id);
+    if (booking.state !== 'PAYMENT_PROCESSING') {
+      if (booking.state !== 'AWAITING_PAYMENT' || !booking.hold_expires_at || booking.hold_expires_at <= await dbNow(db)) {
+        throw new ApiError(409, 'INVALID_STATE', 'The booking is not accepting payment.');
+      }
+      const holdExpiresAt = booking.hold_expires_at.toISOString();
+      booking.state = 'PAYMENT_PROCESSING';
+      booking.attempt_requested = true;
+      saga.state = 'WAIT_PAYMENT';
+      const messageId = await enqueue(db, 'PreparePayment', 'prepare:' + booking.attempt_id, {
+        bookingId: booking.id, attemptId: booking.attempt_id, ownerId: owner, amount: booking.snapshot.totalAmount,
+        currency: 'VND', reservationId: booking.reservation_id, holdExpiresAt,
+      }, { correlationId: saga.id, causationId: correlationId, deadline: holdExpiresAt });
+      await step(db, saga.id, 'PreparePayment.v1', messageId);
+      await save(db, booking, saga);
+    }
+    return { bookingId: id, state: 'PAYMENT_PROCESSING', attemptId: booking.attempt_id, statusUrl: '/api/v1/payments/' + booking.attempt_id };
+  }
+
+  async cancel(db: PoolClient, id: string, owner: string, reason: string | undefined, correlationId: string) {
+    const booking = await readBooking(db, id, true);
+    if (booking.owner_id !== owner) throw notFound();
+    const saga = await readSaga(db, id);
+    if (booking.state !== 'PENDING_HOLD' && booking.state !== 'AWAITING_PAYMENT') {
+      throw new ApiError(409, 'INVALID_STATE', 'The booking cannot be cancelled.');
+    }
+    await this.compensate(db, booking, saga, 'CUSTOMER_CANCELLED', correlationId);
+    await step(db, saga.id, 'CUSTOMER_CANCELLED', undefined, { reason });
+    await save(db, booking, saga);
+    return { bookingId: id, state: 'CANCELLING', statusUrl: bookingPath + '/' + id };
+  }
+
   async compensate(db: PoolClient, booking: Booking, saga: Saga, reason: string, causationId?: string): Promise<string[]> {
     booking.state = 'CANCELLING';
     booking.reason_code = reason;
@@ -192,6 +227,56 @@ export class Bookings {
         booking.reason_code = message.payload.reason;
         saga.state = 'FAILED';
         saga.step_deadline = null;
+        break;
+      case 'PaymentReady.v1':
+        if (saga.state !== 'WAIT_PAYMENT') return [];
+        break;
+      case 'PaymentDeclined.v1':
+      case 'PaymentPreparationRejected.v1':
+        if (saga.state !== 'WAIT_PAYMENT') return [];
+        pending = await this.compensate(db, booking, saga,
+          message.type === 'PaymentDeclined.v1' ? 'PAYMENT_DECLINED' : message.payload.reason, message.messageId);
+        break;
+      case 'PaymentSucceeded.v1': {
+        const receipt = message.payload;
+        if (booking.allocation_id === receipt.allocationId && booking.receipt_id === receipt.receiptId) return [];
+        if (receipt.amount !== booking.snapshot.totalAmount) throw Error('Allocation amount does not match quote');
+        booking.receipt_id = receipt.receiptId;
+        booking.allocation_id = receipt.allocationId;
+        if (saga.state !== 'WAIT_PAYMENT') {
+          if (saga.state === 'COMPENSATING') pending = await this.completeClosure(db, booking, saga);
+          break;
+        }
+        booking.state = 'CONFIRMING';
+        saga.state = 'WAIT_CONFIRM';
+        saga.step_deadline = booking.hold_expires_at;
+        const command = await enqueue(db, 'ConfirmReservation', 'confirm:' + booking.reservation_id, {
+          bookingId: booking.id, reservationId: booking.reservation_id, roomId: booking.room_id,
+          attemptId: booking.attempt_id, receiptId: receipt.receiptId, amount: receipt.amount, currency: 'VND',
+        }, { correlationId: saga.id, causationId: message.messageId, deadline: booking.hold_expires_at!.toISOString() });
+        await step(db, saga.id, 'ConfirmReservation.v1', command);
+        pending = [command];
+        break;
+      }
+      case 'ReservationConfirmed.v1': {
+        const { confirmedAt, reservationVersion } = message.payload;
+        if (!booking.allocation_id || !booking.receipt_id || (booking.reservation_version ?? 0) > reservationVersion) return [];
+        booking.state = 'CONFIRMED';
+        booking.reason_code = null;
+        booking.confirmed_at = new Date(confirmedAt);
+        booking.reservation_version = reservationVersion;
+        saga.state = 'COMPLETED';
+        saga.step_deadline = null;
+        break;
+      }
+      case 'ReservationConfirmationRejected.v1':
+        if (saga.state !== 'WAIT_CONFIRM') return [];
+        pending = await this.compensate(db, booking, saga, 'CONFIRM_REJECTED', message.messageId);
+        break;
+      case 'ReceiptReviewOpened.v1':
+        if (!booking.financial_issues.some(issue => issue.reviewId === message.payload.reviewId)) {
+          booking.financial_issues.push({ reviewId: message.payload.reviewId, reason: message.payload.reason });
+        }
         break;
       case 'ReservationExpired.v1':
         if (!['WAIT_HOLD','WAIT_CUSTOMER_PAYMENT','WAIT_PAYMENT'].includes(saga.state) ||

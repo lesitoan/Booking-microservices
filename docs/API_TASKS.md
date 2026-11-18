@@ -58,9 +58,9 @@ Các ô dưới đây là công việc dự kiến. Đánh dấu hoàn thành kh
 
 ## M4. Thanh toán và xác nhận booking
 
-- [ ] **API-019** Implement `POST /bookings/{id}/pay` và consumer `PreparePayment`. Mỗi booking có một attempt và mã chuyển khoản duy nhất theo BR-22. Cùng key trả lại response gốc. Khi đang xử lý thanh toán, key mới trả attempt hiện có. Thêm `GET /payments/{attemptId}` để đọc QR, số tiền, mã chuyển khoản và deadline theo quyền.
+- [x] **API-019** Implement `POST /bookings/{id}/pay` và consumer `PreparePayment`. Mỗi booking có một attempt và mã chuyển khoản duy nhất theo BR-22. Cùng key trả lại response gốc. Khi đang xử lý thanh toán, key mới trả attempt hiện có. Thêm `GET /payments/{attemptId}` để đọc QR, số tiền, mã chuyển khoản và deadline theo quyền.
 - [ ] **API-020** Tích hợp adapter SePay sandbox. Kiểm tra cấu hình nhận diện `BK` + 8 chữ số cho ứng dụng. Route `POST /webhooks/sepay` chuyển raw body và header xác thực qua Gateway. Payment kiểm tra API Key, phân loại giao dịch tiền vào/ra, account, code và amount. Ghi receipt, allocation, verdict và outbox cùng transaction. Replay callback trả verdict đã lưu.
-- [ ] **API-021** Nối `PaymentSucceeded` với `ConfirmReservation` và lưu kết quả `ReservationConfirmed` vào Booking. Cập nhật snapshot và allowed actions trong API đọc. Trạng thái `CONFIRMED` cần kết quả xác nhận có thẩm quyền từ Inventory.
+- [x] **API-021** Nối `PaymentSucceeded` với `ConfirmReservation` và lưu kết quả `ReservationConfirmed` vào Booking. Cập nhật snapshot và allowed actions trong API đọc. Trạng thái `CONFIRMED` cần kết quả xác nhận có thẩm quyền từ Inventory.
 - [ ] **API-022** Chạy luồng trọn vẹn qua Gateway và SePay sandbox. Kiểm tra double click pay, sai tiền, sai mã, tiền ra, webhook sai key, callback lặp và hai khoản đúng cùng mã. Đối chiếu AT-12, AT-20, AT-28–31, AT-35 và AT-50. Lưu timeline từ request đầu tới reservation/booking confirmed.
 
 **Điều kiện qua mốc** — Một giao dịch sandbox hợp lệ qua callback tạo đúng một allocation và một xác nhận phòng. Gửi lặp hoặc giao dịch không hợp lệ giữ nguyên các bất biến này.

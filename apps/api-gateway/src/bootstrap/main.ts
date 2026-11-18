@@ -17,4 +17,4 @@ void run('api-gateway', async server => {
       return checks.every(check => check.status === 'fulfilled' && check.value);
     },
   };
-}, true).catch(error => startupFailure('api-gateway', error));
+}, 'raw').catch(error => startupFailure('api-gateway', error));

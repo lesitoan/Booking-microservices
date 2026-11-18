@@ -17,15 +17,18 @@ export type AppRuntime = {
 export async function run(
   name: AppName,
   setup: (server: Express) => Promise<AppRuntime>,
-  raw = false,
+  bodyMode: 'json' | 'raw' | 'webhook' = 'json',
 ): Promise<void> {
   profile();
   const server = express();
   server.disable('x-powered-by');
   server.use(correlation);
-  server.use(raw
-    ? express.raw({ type: () => true, limit: '64kb', inflate: false })
-    : express.json({ limit: '64kb', strict: true }));
+  const raw = express.raw({ type: () => true, limit: '64kb', inflate: false });
+  const json = express.json({ limit: '64kb', strict: true });
+  server.use((request, response, next) => {
+    const parser = bodyMode === 'raw' || (bodyMode === 'webhook' && request.path === '/webhooks/sepay') ? raw : json;
+    parser(request, response, next);
+  });
   const runtime = await setup(server);
   server.get('/health/live', (_request, response) => response.json({ status: 'UP' }));
   server.get('/health/ready', async (_request, response) => {

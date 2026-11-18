@@ -278,3 +278,112 @@ test('Booking protects a date interval while allowing adjacent dates and another
   assert.ok(list.body.meta.total >= 3);
   assert.ok(list.body.data.every(item => item.state === 'AWAITING_PAYMENT'));
 });
+
+
+async function createTestBooking() {
+  const admin = await loginAs('ADMIN');
+  const customer = await loginAs('CUSTOMER');
+  const room = await request('POST', api + '/admin/rooms', {
+    token: admin, body: { code: 'P-' + randomUUID().slice(0, 12), capacity: 2, basePrice: '550000' },
+    headers: { 'Idempotency-Key': randomUUID() },
+  });
+  assert.equal(room.status, 201);
+  const quote = await request('POST', api + '/quotes', {
+    token: customer, body: { roomId: room.body.data.id, checkIn: dateAfter(51), checkOut: dateAfter(52), guestCount: 1 },
+  });
+  assert.equal(quote.status, 201);
+  const made = await request('POST', api + '/bookings', {
+    token: customer, body: { quoteId: quote.body.data.quoteId }, headers: { 'Idempotency-Key': randomUUID() },
+  });
+  assert.equal(made.status, 202);
+  const { statusUrl } = made.body.data;
+  const read = () => request('GET', statusUrl, { token: customer });
+  await pollBooking(read, ['AWAITING_PAYMENT']);
+  const mutate = (action, key = randomUUID()) => request('POST', statusUrl + '/' + action, {
+    token: customer, headers: { 'Idempotency-Key': key },
+  });
+  return { admin, customer, read, mutate, roomId: room.body.data.id, statusUrl };
+}
+
+function sandboxFixture(instruction, changes = {}) {
+  const local = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+  return { id: Math.floor(Date.now() * 1000 + Math.random() * 1000), gateway: 'Test Bank',
+    transactionDate: local, accountNumber: '9999999999', transferType: 'in', transferAmount: Number(instruction.amount),
+    code: instruction.paymentCode, content: instruction.paymentCode, referenceCode: randomUUID(), ...changes };
+}
+
+const webhook = (body, key = process.env.TEST_WEBHOOK_KEY) => request('POST', '/webhooks/sepay', {
+  body, headers: { Authorization: 'Apikey ' + key },
+});
+
+async function waitForPayment(url, token) {
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    const result = await request('GET', url, { token });
+    if (result.status === 200 && result.body.data.instruction) return result.body.data;
+    assert.ok([404, 200].includes(result.status), 'Unexpected payment status ' + result.status);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.fail('Payment instruction was not prepared');
+}
+
+test('Payment webhook allocates once and booking confirms through Inventory', async () => {
+  const booking = await createTestBooking();
+  const payKey = randomUUID();
+  const accepted = await booking.mutate('pay', payKey);
+  assert.equal(accepted.status, 202);
+  const paymentUrl = accepted.body.data.statusUrl;
+  assert.deepEqual((await booking.mutate('pay', payKey)).body, accepted.body);
+  assert.equal((await booking.mutate('pay')).body.data.attemptId, accepted.body.data.attemptId);
+  assert.equal((await booking.mutate('cancel')).status, 409);
+  assert.equal((await request('GET', paymentUrl)).status, 401);
+  const payment = await waitForPayment(paymentUrl, booking.customer);
+  assert.equal(payment.currency, 'VND');
+  assert.match(payment.instruction.paymentCode, /^BK\d{8}$/);
+  assert.equal(payment.instruction.amount, '550000');
+  assert.equal((await webhook(sandboxFixture(payment.instruction), 'incorrect')).status, 401);
+
+  for (const changes of [{ transferType: 'out' }, { code: null }, { transferAmount: 1 }, { accountNumber: '43210000' }]) {
+    const result = await webhook(sandboxFixture(payment.instruction, changes));
+    assert.equal(result.status, 201);
+    assert.equal(result.body.success, false);
+  }
+  assert.equal((await booking.read()).body.data.state, 'PAYMENT_PROCESSING');
+  const legitimate = sandboxFixture(payment.instruction);
+  const second = sandboxFixture(payment.instruction, { id: legitimate.id + 10000 });
+  const results = await Promise.all([webhook(legitimate), webhook(legitimate), webhook(second)]);
+  assert.deepEqual(results.map(result => result.status), [201, 201, 201]);
+  assert.equal(results[0].body.success, results[1].body.success);
+  assert.notEqual(results[0].body.success, results[2].body.success);
+  const confirmed = await pollBooking(booking.read, ['CONFIRMED']);
+  assert.ok(confirmed.confirmedAt);
+  assert.ok(confirmed.financialSummary.allocationId);
+  const overview = await request('GET', paymentUrl, { token: booking.customer });
+  assert.equal(overview.status, 200);
+  assert.equal(overview.body.data.state, 'RECEIVED');
+  assert.equal(overview.body.data.instruction, null);
+  assert.ok(overview.body.data.financialSummary.reviews.some(item => item.reason === 'EXTRA_PAYMENT'));
+  const calendar = await request('GET', api + '/admin/rooms/' + booking.roomId + '/calendar?fromDate=' + dateAfter(51) + '&toDate=' + dateAfter(52), {
+    token: booking.admin,
+  });
+  assert.equal(calendar.status, 200);
+  assert.deepEqual(calendar.body.data.reservations.map(item => item.state), ['CONFIRMED']);
+  assert.equal((await webhook(legitimate)).body.success, results[0].body.success);
+});
+
+test('Cancellation and payment serialize on the same booking', async () => {
+  const booking = await createTestBooking();
+  const key = randomUUID();
+  const cancelled = await booking.mutate('cancel', key);
+  assert.equal(cancelled.status, 202);
+  const invalid = await booking.mutate('pay');
+  assert.equal(invalid.status, 409);
+  assert.deepEqual((await booking.mutate('cancel', key)).body, cancelled.body);
+  const final = await pollBooking(booking.read, ['CANCELLED']);
+  assert.equal(final.reasonCode, 'CUSTOMER_CANCELLED');
+  const calendar = await request('GET', api + '/admin/rooms/' + booking.roomId + '/calendar?fromDate=' + dateAfter(51) + '&toDate=' + dateAfter(52), {
+    token: booking.admin,
+  });
+  assert.equal(calendar.status, 200);
+  assert.deepEqual(calendar.body.data.reservations.map(item => item.state), ['RELEASED']);
+});
