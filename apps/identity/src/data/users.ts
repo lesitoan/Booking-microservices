@@ -1,3 +1,5 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { DATABASE_POOL } from '../../../../packages/technical/database.module';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
 import type { Pool } from 'pg';
@@ -11,10 +13,16 @@ const wrapHash = (password: string) => hash(password, { type: argon2id, memoryCo
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const makeToken = () => randomBytes(32).toString('base64url');
 
+@Injectable()
 export class Users {
+  async serviceScopes(audience: string): Promise<string[]> {
+    const { rows } = await this.db.query<{ scopes: Record<string, string[]> }>("SELECT scopes FROM service_clients WHERE id='booking'");
+    return rows[0]?.scopes[audience] ?? [];
+  }
+
   private readonly unknownPasswordHash = wrapHash(randomBytes(32).toString('hex'));
 
-  constructor(readonly db: Pool) {}
+  constructor(@Inject(DATABASE_POOL) readonly db: Pool) {}
 
   createAdmin(email: string, displayName: string, password: string): Promise<User> {
     return this.create(email, displayName, password, 'ADMIN');

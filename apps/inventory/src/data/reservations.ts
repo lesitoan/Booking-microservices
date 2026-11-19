@@ -1,3 +1,5 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { DATABASE_POOL } from '../../../../packages/technical/database.module';
 import type { Pool, PoolClient } from 'pg';
 import type { Message, Payload } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
@@ -65,11 +67,12 @@ async function closeExpired(db: PoolClient, roomId: string, at: Date): Promise<v
   }
 }
 
+@Injectable()
 export class Reservations {
   private expiryJob?: Promise<void>;
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly pool: Pool) {}
+  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
 
   start(): void {
     this.timer = setInterval(() => {

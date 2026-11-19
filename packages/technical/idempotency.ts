@@ -66,3 +66,5 @@ export async function idempotent(
 export function sendIdempotent(response: Response, result: IdempotentResponse): void {
   response.set('X-Correlation-Id', result.body.meta.correlationId).status(result.status).json(result.body);
 }
+
+export type MutationContext = { actorId: string; key: string; correlationId: string };

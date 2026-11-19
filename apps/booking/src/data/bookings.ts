@@ -1,3 +1,5 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { DATABASE_POOL } from '../../../../packages/technical/database.module';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { BookingState } from '../../../../packages/contracts/booking';
@@ -7,7 +9,7 @@ import { ApiError } from '../../../../packages/technical/http';
 import { fingerprint } from '../../../../packages/technical/idempotency';
 import { enqueue } from '../../../../packages/technical/messaging';
 import { allowedActions, type QuoteSnapshot, type SagaState } from '../core/booking';
-import type { Participants } from './participants';
+import { Participants } from './participants';
 import { applyRefund, issueRefunds, stageRecovery } from './recovery';
 
 export type Booking = {
@@ -72,11 +74,12 @@ function matches(booking: Booking, held: Payload<'RoomHeld'>): boolean {
     fingerprint(held.snapshot) === fingerprint({ nights, totalAmount, currency, nightlyPrices });
 }
 
+@Injectable()
 export class Bookings {
   private timer?: NodeJS.Timeout;
   private task?: Promise<void>;
 
-  constructor(readonly pool: Pool, readonly participants: Participants) {}
+  constructor(@Inject(DATABASE_POOL) readonly pool: Pool, readonly participants: Participants) {}
 
   start() {
     this.timer = setInterval(() => {

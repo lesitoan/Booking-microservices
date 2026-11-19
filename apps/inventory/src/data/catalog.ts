@@ -1,3 +1,5 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { DATABASE_POOL } from '../../../../packages/technical/database.module';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { z } from 'zod';
@@ -50,8 +52,9 @@ async function databaseTime(db: Pool | PoolClient) {
   return rows[0];
 }
 
+@Injectable()
 export class Catalog {
-  constructor(readonly pool: Pool) {}
+  constructor(@Inject(DATABASE_POOL) readonly pool: Pool) {}
 
   async listRooms(query: Search | z.infer<typeof adminRoomSearch>) {
     const { page, pageSize, includeArchived } = query;

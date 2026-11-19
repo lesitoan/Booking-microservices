@@ -1,3 +1,4 @@
+import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { instant, stayDate, uuid } from '../../../../packages/contracts/http';
 import { env, serviceUrl } from '../../../../packages/technical/config';
@@ -21,6 +22,7 @@ const reservationReply = z.object({ data: z.object({
 
 const dependencyDown = () => new ApiError(503, 'DEPENDENCY_UNAVAILABLE', 'A required service could not complete the read.');
 
+@Injectable()
 export class Participants {
   private readonly authentication = 'Basic ' + Buffer.from('booking:' + env('BOOKING_SERVICE_SECRET')).toString('base64');
   private readonly tokens = new Map<string, { value: string; expires: number }>();
