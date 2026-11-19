@@ -18,3 +18,19 @@ Tham chiếu: [FR-PY / BR tài chính](../../docs/requirements/SRS.md), [API](..
 ## Database
 
 Service dùng Prisma. Schema ở `prisma/schema.prisma`, provider ở `src/data/payment-database.ts`; client được sinh riêng khi build. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).
+
+
+## Service độc lập
+
+Thư mục này là build context đầy đủ: package.json, package-lock.json, tsconfig.json, Dockerfile, cấu hình mẫu và source riêng. Không import runtime source từ thư mục cha hoặc service khác.
+
+```sh
+npm ci
+npm run build
+npm test
+node --env-file=.env.dev dist/main.js
+```
+
+Copy `.env.example` thành `.env.dev` và cấu hình endpoint/credential của service. Build image riêng bằng `docker build -t booking-payment:local .`. `src/modules` chia theo chức năng; `src/platform` là hạ tầng thuộc riêng service; `src/contracts` là snapshot wire v1.
+
+Migration riêng: cấu hình PAYMENT_MIGRATION_URL trong file môi trường dành cho migration, rồi chạy `node --env-file=.env.migration dist/cli/migrate.js`. Runtime không cần migration credential.
