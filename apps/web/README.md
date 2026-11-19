@@ -1,11 +1,11 @@
-# React frontend
+# Web frontend
 
-**Khung React/TypeScript dự kiến, chưa bootstrap Vite hoặc cài packages.** Một SPA cho Customer/Admin của một cơ sở duy nhất.
+**Kế hoạch: Next.js App Router + TypeScript, Redux Toolkit + React Redux, RTK Query và Tailwind/shadcn. Chưa bootstrap hoặc viết code FE.**
 
-`src/app`: router/providers/session orchestration. `src/pages`: các màn hình UI-01–08. `src/features`: catalog, quote, booking, payment, administration, operations, auth theo tính năng. Admin quản lý hồ sơ cơ sở/phòng/giá/lịch; search Customer không có chọn cơ sở/thành phố. `src/shared`: API client, UI primitives, format tiền/ngày.
+Ứng dụng Customer/Admin cho một cơ sở khách sạn/homestay. Thiết kế tông sáng, ảnh phòng lớn, màu trung tính; Admin gọn và ưu tiên thao tác. Áp dụng skill UI/UX local đã cài.
 
-Frontend chỉ gọi Gateway, không DB/broker/internal API/SePay token. State server là thẩm quyền; countdown chỉ hiển thị. Không cho nút “Tôi đã chuyển khoản” tự set PAID. Access token trong memory, refresh cookie HttpOnly theo SRS.
+Xem [kế hoạch frontend](docs/FRONTEND_PLAN.md) để duyệt stack, cấu trúc thư mục, luồng nghiệp vụ và các mốc triển khai. Giai đoạn hiện tại chưa triển khai kiểm thử FE; các lệnh và thư mục trong kế hoạch là dự kiến.
 
-Phiên bản thư viện UI/router/query phải được pin cùng implementation. Không thiết kế thêm multi-room/chat/review ngoài P0.
+Frontend chỉ gọi Gateway. Schema API là snapshot riêng của web; không import source backend. Access token trong memory, refresh cookie HttpOnly; backend quyết định trạng thái đặt phòng/thanh toán và quyền truy cập.
 
-Tham chiếu: [FR-UI và UI-01–08](../../docs/requirements/SRS.md), [HTTP API](../../docs/contracts/HTTP_API.md).
+Chỉ bắt đầu cài dependency và viết code sau khi người dùng duyệt kế hoạch.
