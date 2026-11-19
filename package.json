@@ -14,8 +14,8 @@
     "migrate": "node dist/infra/postgres/migrate.js",
     "infra:env": "node infra/docker/prepare-env.mjs",
     "dev:remote": "pnpm build && node infra/run-remote.mjs",
-    "test:integration": "node --env-file=.env.booking-test --test tests/integration/backend.e2e.cjs",
-    "test:concurrency": "node --env-file=.env.booking-test tests/concurrency/holds.cjs"
+    "test:integration": "node --env-file=config/test/.env --env-file=config/test/.env.identity --env-file=config/test/.env.payment --test tests/integration/backend.e2e.cjs",
+    "test:concurrency": "node --env-file=config/test/.env --env-file=config/test/.env.identity tests/concurrency/holds.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

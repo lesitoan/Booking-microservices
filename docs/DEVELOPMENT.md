@@ -5,31 +5,43 @@ Cần Node.js 24, pnpm 11.25 và Docker Compose v2 trở lên. Chạy các lện
 ```sh
 pnpm install --frozen-lockfile
 pnpm infra:env dev
-docker compose --env-file .env.booking build gateway
-docker compose --env-file .env.booking up -d --wait
+docker compose --env-file config/dev/.env build gateway
+docker compose --env-file config/dev/.env up -d --wait
 ```
 
 Gateway nghe tại `http://localhost:8080`. Các service nghiệp vụ, PostgreSQL và RabbitMQ dùng mạng nội bộ của Compose. `GET /health/live` kiểm tra tiến trình Gateway. `GET /health/ready` kiểm tra các upstream và kết nối mà chúng cần để sẵn sàng.
 
-Lệnh tạo môi trường sinh khóa JWT, mật khẩu và cấu hình broker riêng trong các file đã được Git ignore. File môi trường chỉ dành cho máy cục bộ. Nếu cần cấp credential cho người khác, dùng kênh riêng. Không gửi nội dung file môi trường hoặc kết quả `docker compose config` đã nội suy vào báo cáo. Compose tự chạy migration trước khi mở các service.
+Lệnh `pnpm infra:env <profile>` tạo các file trong `config/<profile>/`. Với máy đã có file môi trường theo bố cục cũ, lệnh chuyển các giá trị hiện có sang các file mới. Chạy một lần cho mỗi profile rồi chỉnh trực tiếp các file cần dùng. Toàn bộ `config/` dùng cục bộ và được Git bỏ qua. Dùng kênh riêng để cấp credential. Compose tự chạy migration trước khi mở các service.
+
+| File trong mỗi profile | Cấu hình |
+| --- | --- |
+| `.env.identity` | DB Identity, khóa ký JWT, tài khoản demo |
+| `.env.inventory` | DB Inventory và RabbitMQ |
+| `.env.booking` | DB Booking và RabbitMQ |
+| `.env.payment` | DB Payment, RabbitMQ và SePay |
+| `.env.api-gateway` | Cấu hình riêng của Gateway |
+| `.env.migrate` | URL dùng riêng để chạy migration cho bốn DB |
+| `.env` | Profile, cổng public của Gateway, CORS và khóa xác thực dùng chung giữa Booking và Identity |
+
+Các profile chạy hạ tầng local có thêm `.env.postgres` và `.env.rabbitmq`. RabbitMQ đọc tài khoản và topology từ `rabbitmq-definitions.json` cùng thư mục.
 
 ## Dev với PostgreSQL và RabbitMQ trên server
 
-Dùng [Compose backend](../compose.remote.yaml) cùng [mẫu biến môi trường remote](../.env.remote.example) để chỉ chạy ứng dụng trên máy dev. Chạy `pnpm infra:env remote` để tạo `.env.booking-remote` với khóa JWT và mật khẩu dev riêng. Điền các URL kết nối được cấp cho ứng dụng vào file này.
+Dùng [Compose backend](../compose.remote.yaml) để chỉ chạy ứng dụng trên máy dev. Chạy `pnpm infra:env remote` để tạo `config/remote/`. Điền URL PostgreSQL và RabbitMQ vào file của từng service. Điền URL dùng để sửa schema vào `.env.migrate`.
 
 ```sh
-docker compose --env-file .env.booking-remote -f compose.remote.yaml build gateway
-docker compose --env-file .env.booking-remote -f compose.remote.yaml up -d --wait
+docker compose --env-file config/remote/.env -f compose.remote.yaml build gateway
+docker compose --env-file config/remote/.env -f compose.remote.yaml up -d --wait
 ```
 
 Server cần bốn database `identity_db`, `inventory_db`, `booking_db`, `payment_db`, với role app và migration tương ứng. Inventory cần extension `btree_gist`. Dịch vụ `migrate` áp dụng schema và seed lên database đích khi khởi động. RabbitMQ cần vhost `booking`, topology v1 và quyền riêng cho ba worker. Xem [PostgreSQL](../infra/postgres/README.md) và [RabbitMQ](../infra/rabbitmq/README.md) để đối chiếu với cấu hình server.
 
 Giới hạn inbound vào IP được phép hoặc dùng SSH tunnel. Với kết nối qua TLS, dùng URL PostgreSQL có `sslmode=verify-full` và URL broker `amqps://` phù hợp chứng thư của server. Chỉ đặt credential trong file local. Hồ sơ test và benchmark vẫn dùng các database, broker và volume local riêng.
 
-Nếu server dùng CA riêng, điền `REMOTE_CA_FILE` trong `.env.booking-remote` bằng đường dẫn đến CA bundle PEM đã được xác nhận. Dùng hostname hoặc IP có trên chứng thư. Thêm file Compose TLS khi chạy. [Cách Node.js nạp CA bổ sung](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
+Nếu server dùng CA riêng, điền `REMOTE_CA_FILE` trong `config/remote/.env` bằng đường dẫn đến CA bundle PEM đã được xác nhận. Dùng hostname hoặc IP có trên chứng thư. Thêm file Compose TLS khi chạy. [Cách Node.js nạp CA bổ sung](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
 
 ```sh
-docker compose --env-file .env.booking-remote -f compose.remote.yaml -f compose.remote-tls.yaml up -d --build --wait
+docker compose --env-file config/remote/.env -f compose.remote.yaml -f compose.remote-tls.yaml up -d --build --wait
 ```
 
 ### Chạy backend bằng Node.js
@@ -38,19 +50,17 @@ docker compose --env-file .env.booking-remote -f compose.remote.yaml -f compose.
 pnpm dev:remote
 ```
 
-Lệnh build ứng dụng, chạy migration trên bốn database từ `.env.booking-remote`, rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. Cấu hình `REMOTE_CA_FILE` cũng áp dụng cho cách chạy này. Dùng Ctrl+C trong terminal đã khởi động để dừng cả nhóm tiến trình.
-
-Tiền tố `.env.booking` dùng tên dự án. Mỗi môi trường có một file cấu hình chung cho backend. Compose và bộ khởi chạy Node.js cấp biến theo từng tiến trình. Ví dụ `INVENTORY_DATABASE_URL` cấp cho Inventory, `SEPAY_SANDBOX_API_TOKEN` cấp cho Payment và các URL `*_MIGRATION_URL` cấp cho tiến trình migration.
+Lệnh build ứng dụng, đọc cấu hình từ `config/remote/`, chạy migration rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. Cấu hình `REMOTE_CA_FILE` cũng áp dụng cho cách chạy này. Dùng Ctrl+C trong terminal đã khởi động để dừng cả nhóm tiến trình.
 
 ## Kiểm thử
 
 ```sh
 pnpm typecheck
 pnpm infra:env test
-docker compose --env-file .env.booking-test build gateway
-docker compose --env-file .env.booking-test up -d --wait
+docker compose --env-file config/test/.env build gateway
+docker compose --env-file config/test/.env up -d --wait
 pnpm test:integration
-docker compose --env-file .env.booking-test down
+docker compose --env-file config/test/.env down
 ```
 
 Profile test dùng cổng 18080, DB, broker và volume riêng. Chỉ chạy tạo môi trường một lần cho mỗi profile. Lệnh `down` giữ dữ liệu trong named volumes. Đổi file credential của một môi trường đang dùng cần cập nhật DB/role/broker tương ứng. Các luồng SePay sandbox sẽ dùng cấu hình riêng của Payment.
@@ -61,7 +71,7 @@ Khi phát triển trực tiếp bằng Node, chạy `pnpm build` rồi dùng `pn
 ## Kiểm thử tranh phòng
 
 ```sh
-docker compose --env-file .env.booking-test up -d --wait --scale inventory=2
+docker compose --env-file config/test/.env up -d --wait --scale inventory=2
 pnpm test:concurrency
 ```
 
@@ -85,10 +95,10 @@ Với mutation trả `202`, dùng `statusUrl` và đọc lại khoảng 2 giây 
 
 ## SePay Test Mode
 
-Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, đặt `PAYMENT_ADAPTER=sandbox` trong file môi trường dev và điền `SEPAY_WEBHOOK_KEY`, `SEPAY_SANDBOX_API_TOKEN`, `SEPAY_BANK_CODE`, `SEPAY_BANK_NAME` và `SEPAY_ACCOUNT_NUMBER`. Có thể thêm `SEPAY_BANK_ACCOUNT_ID` nếu đã biết UUID API v2 để giới hạn query tại provider. Backend dùng host sandbox và lưu credential ở Payment. Có thể nạp cấu hình bằng nhiều cờ `--env-file`, với tệp đè sandbox đặt cuối. SePay sinh trường mã `code` từ nội dung chuyển khoản khi bật quy tắc có tiền tố `BK` và cho phép 8 chữ số.
+Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, đặt `PAYMENT_ADAPTER=sandbox` trong `config/dev/.env.payment` hoặc `config/remote/.env.payment` tùy cách chạy. Điền `SEPAY_WEBHOOK_KEY`, `SEPAY_SANDBOX_API_TOKEN`, `SEPAY_BANK_CODE`, `SEPAY_BANK_NAME` và `SEPAY_ACCOUNT_NUMBER`. Có thể thêm `SEPAY_BANK_ACCOUNT_ID` nếu đã biết UUID API v2 để giới hạn query tại provider. SePay sinh trường mã `code` từ nội dung chuyển khoản khi bật quy tắc có tiền tố `BK` và cho phép 8 chữ số.
 
 - Cấu hình webhook sandbox dùng **API Key** và **Dùng để xác thực thanh toán**, trỏ tới `POST /webhooks/sepay`. Có thể dùng [SePay CLI listen](https://developer.sepay.vn/vi/agents/cli/webhook-listen) với Gateway ở `localhost:8080`.
-- `node --env-file=.env.booking tests/integration/sepay-sandbox.cjs prepare` tạo booking giữ chỗ và in mã chuyển khoản cùng số tiền thử. Sau mô phỏng giao dịch trong Test Mode, chạy script với `report` hoặc `watch CONFIRMED` để đọc kết quả.
+- `node --env-file=config/dev/.env.identity tests/integration/sepay-sandbox.cjs prepare` tạo booking giữ chỗ và in mã chuyển khoản cùng số tiền thử. Khi chạy remote, dùng `config/remote/.env.identity`. Sau mô phỏng giao dịch trong Test Mode, chạy script với `report` hoặc `watch CONFIRMED` để đọc kết quả.
 - Dùng `check` để yêu cầu đối soát và `watch REFUNDED` để quan sát hoàn tiền ở một booking thử đã nhận tiền muộn. Driver chỉ gọi API local. Nhà cung cấp xác nhận hoàn qua [API chi tiết hoàn tiền](https://developer.sepay.vn/vi/sepay-api/v2/hoan-tien/chi-tiet).
 - Các ca decline xác định và timeout sau lúc gửi yêu cầu hoàn chạy trong `pnpm test:integration`. Test driver gọi private fixture của Payment từ bên trong Compose. Chi tiết kết quả và giới hạn nằm trong [báo cáo nghiệm thu](API_ACCEPTANCE_REPORT.md).
 
@@ -96,10 +106,10 @@ Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, �
 
 ```sh
 pnpm infra:env benchmark
-docker compose --env-file .env.booking-benchmark build gateway
-docker compose --env-file .env.booking-benchmark up -d --wait
-node --env-file=.env.booking-benchmark tests/load/availability.cjs
-docker compose --env-file .env.booking-benchmark down
+docker compose --env-file config/benchmark/.env build gateway
+docker compose --env-file config/benchmark/.env up -d --wait
+node --env-file=config/benchmark/.env --env-file=config/benchmark/.env.api-gateway tests/load/availability.cjs
+docker compose --env-file config/benchmark/.env down
 ```
 
 Benchmark availability dùng volume và Gateway riêng ở cổng 18081, giữ rate limit mặc định 1.800 request đọc/phút/IP. Để chạy phép đo xác nhận và mutation trên stack test, đặt `RUN_PAYMENT_BENCHMARK=1` rồi chạy `pnpm test:integration`. Số đo thô lưu trong `test-results/`.

@@ -63,4 +63,4 @@ docs/                    # Yêu cầu, kiến trúc, contracts, ADR và tài li�
 
 ## Chạy và kiểm thử
 
-Chưa có lệnh khởi động toàn bộ ứng dụng ở trạng thái repository hiện tại. Nếu thư mục local tồn tại, công cụ SePay độc lập có hướng dẫn tại tools/sepay-spike/README.md (`tools/sepay-spike/README.md`, tài liệu local, không đi kèm Git); cần cấu hình sandbox cục bộ và callback đang hoạt động. Không commit token/API key hoặc sử dụng giao dịch Live cho các ca thử này.
+Chạy `pnpm infra:env dev` để tạo cấu hình riêng cho từng service trong `config/dev/`. Nếu dùng PostgreSQL và RabbitMQ trên server, cấu hình nằm trong `config/remote/` và backend khởi động bằng `pnpm dev:remote`. Xem các lệnh thiết lập, khởi động và kiểm thử trong [hướng dẫn phát triển](docs/DEVELOPMENT.md).

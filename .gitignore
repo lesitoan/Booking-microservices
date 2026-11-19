@@ -1,8 +1,7 @@
 # Secrets và cấu hình cục bộ
 .env
 .env.*
-!.env.example
-!.env.*.example
+/config/
 *.pem
 *.key
 secrets/

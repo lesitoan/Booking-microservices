@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process';
-import { accessSync, readFileSync } from 'node:fs';
+import { accessSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
+import { readProfile } from './env-files.mjs';
 import { createRemoteEnvironment } from './remote-env.mjs';
 
-const envPath = resolve('.env.booking-remote');
-const settings = parseEnv(readFileSync(envPath, 'utf8'));
+const settings = readProfile('config/remote', 'remote');
 if (settings.APP_PROFILE !== 'dev') throw new Error('Use the remote dev environment.');
 const caFile = settings.REMOTE_CA_FILE ? resolve(settings.REMOTE_CA_FILE) :
   (settings.NODE_EXTRA_CA_CERTS ?? process.env.NODE_EXTRA_CA_CERTS);

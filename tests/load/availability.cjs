@@ -6,7 +6,7 @@ const { performance } = require('node:perf_hooks');
 const { setTimeout: wait } = require('node:timers/promises');
 
 const origin = 'http://localhost:18081';
-const env = '.env.booking-benchmark';
+const env = 'config/benchmark/.env';
 const concurrent = new Set();
 const samples = [];
 const rate = 20;

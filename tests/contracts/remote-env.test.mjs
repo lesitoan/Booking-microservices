@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readProfile } from '../../infra/env-files.mjs';
 import { createRemoteEnvironment } from '../../infra/remote-env.mjs';
 
 test('remote services receive only their configuration and shared settings', () => {
@@ -67,4 +73,34 @@ test('remote services receive only their configuration and shared settings', () 
   assert.equal(applications.booking.PAYMENT_URL, 'http://127.0.0.1:8084');
   assert.equal(applications['api-gateway'].PORT, '9080');
   assert.equal(applications['api-gateway'].BOOKING_URL, 'http://127.0.0.1:8083');
+});
+
+test('moves existing remote configuration into the corresponding service files', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'booking-env-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const generator = fileURLToPath(new URL('../../infra/docker/prepare-env.mjs', import.meta.url));
+  const legacy = [
+    'APP_PROFILE=dev',
+    'IDENTITY_SIGNING_KEY_B64=existing-jwt-signing',
+    'PAYMENT_DATABASE_URL=existing-db',
+    'PAYMENT_MIGRATION_URL=existing-migration',
+    "SEPAY_BANK_NAME='Test Bank #1'",
+    "SEPAY_SANDBOX_API_TOKEN='test$token'",
+  ].join('\n');
+  writeFileSync(join(directory, '.env.booking-remote'), legacy);
+  execFileSync(process.execPath, [generator, 'remote'], { cwd: directory });
+
+  const profile = join(directory, 'config', 'remote');
+  const settings = readProfile(profile, 'remote');
+  assert.equal(settings.IDENTITY_SIGNING_KEY_B64, 'existing-jwt-signing');
+  assert.equal(settings.SEPAY_BANK_NAME, 'Test Bank #1');
+  const { applications, migration } = createRemoteEnvironment(settings, {});
+  assert.equal(applications.payment.PAYMENT_DATABASE_URL, 'existing-db');
+  assert.equal(applications.payment.SEPAY_SANDBOX_API_TOKEN, 'test$token');
+  assert.equal(applications.identity.SEPAY_SANDBOX_API_TOKEN, undefined);
+  assert.equal(migration.PAYMENT_MIGRATION_URL, 'existing-migration');
+  assert.equal(readFileSync(join(directory, '.env.booking-remote'), 'utf8'), legacy);
+
+  writeFileSync(join(profile, '.env.booking'), 'SEPAY_SANDBOX_API_TOKEN=misplaced\n');
+  assert.throws(() => readProfile(profile, 'remote'), /SEPAY_SANDBOX_API_TOKEN does not belong/);
 });

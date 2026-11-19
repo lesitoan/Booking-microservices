@@ -1,17 +1,9 @@
 services:
   postgres:
     image: postgres:17-bookworm
+    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?required}
-      IDENTITY_MIGRATION_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?required}
-      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?required}
-      INVENTORY_MIGRATION_PASSWORD: ${INVENTORY_MIGRATION_PASSWORD:?required}
-      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?required}
-      BOOKING_MIGRATION_PASSWORD: ${BOOKING_MIGRATION_PASSWORD:?required}
-      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?required}
-      PAYMENT_MIGRATION_PASSWORD: ${PAYMENT_MIGRATION_PASSWORD:?required}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-booking.sh:ro
@@ -25,7 +17,7 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-booking.conf:ro
-      - ${RABBITMQ_DEFINITIONS_FILE:?run pnpm infra:env}:/etc/rabbitmq/booking-definitions.json:ro
+      - ${SERVICE_ENV_DIR:?run pnpm infra:env}/rabbitmq-definitions.json:/etc/rabbitmq/booking-definitions.json:ro
     healthcheck:
       test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
       interval: 5s

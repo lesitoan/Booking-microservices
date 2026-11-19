@@ -54,7 +54,7 @@ const pool = new Pool({connectionString: process.env.INVENTORY_DATABASE_URL});
 const query = "SELECT check_in::text, count(*)::int FROM reservations WHERE room_id=$1 AND state='HELD' GROUP BY check_in ORDER BY check_in";
 pool.query(query,[process.argv[1]]).then(r=>console.log(JSON.stringify(r.rows))).catch(()=>{process.exitCode=1;}).finally(()=>pool.end());
 `;
-  return JSON.parse(execFileSync('docker', ['compose', '--env-file', '.env.booking-test', 'exec', '-T', '--index', '1', 'inventory', 'node', '-e', script, id], { encoding: 'utf8' }));
+  return JSON.parse(execFileSync('docker', ['compose', '--env-file', 'config/test/.env', 'exec', '-T', '--index', '1', 'inventory', 'node', '-e', script, id], { encoding: 'utf8' }));
 }
 
 async function run() {

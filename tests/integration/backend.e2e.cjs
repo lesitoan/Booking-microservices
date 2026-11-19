@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 
+const testEnv = 'config/test/.env';
 const base = process.env.TEST_GATEWAY_URL || 'http://localhost:18080';
 const origin = new URL(base).origin;
 const api = '/api/v1';
@@ -374,7 +375,7 @@ test('Payment webhook allocates once and booking confirms through Inventory', as
   assert.equal(calendar.status, 200);
   assert.deepEqual(calendar.body.data.reservations.map(item => item.state), ['CONFIRMED']);
   assert.equal((await webhook(legitimate)).body.success, results[0].body.success);
-  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','payment'],{
+  execFileSync('docker',['compose','--env-file',testEnv,'restart','-t','1','payment'],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   await retryReading(()=>request('GET','/health/ready'),entry=>entry.status===200,12000);
@@ -403,7 +404,7 @@ test('Cancellation and payment serialize on the same booking', async () => {
 const { execFileSync } = require('node:child_process');
 function container(service, script, ...args) {
   assert.equal(process.env.APP_PROFILE, 'test');
-  return execFileSync('docker', ['compose', '--env-file', '.env.booking-test', 'exec', '-T', service,
+  return execFileSync('docker', ['compose', '--env-file', testEnv, 'exec', '-T', service,
     'node', '-e', script, ...args], { encoding: 'utf8' }).trim();
 }
 
@@ -474,7 +475,7 @@ pool.query("UPDATE reservations SET expires_at=clock_timestamp()-interval '1 sec
   await retryReading(() => queryWorker('payment',
     "SELECT p.state,p.tries FROM payment_refunds p JOIN receipts r ON r.id=p.receipt_id WHERE r.api_transaction_id=$1",
     fixtureId), state => state?.state === 'UNKNOWN' && state.tries === 1,15000);
-  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','payment'],{
+  execFileSync('docker',['compose','--env-file',testEnv,'restart','-t','1','payment'],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   const final = await retryReading(booking.read, outcome => outcome.body.data?.state === 'CANCELLED',36000);
@@ -553,7 +554,7 @@ test('Restart after publisher confirm and after consumer commit remains idempote
 test('A broker outage leaves the accepted payment request in the durable outbox', { timeout: 45000 }, async () => {
   const booking = await createTestBooking();
   const bookingId = (await booking.read()).body.data.bookingId;
-  const docker = (...args) => execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+  const docker = (...args) => execFileSync('docker',['compose','--env-file',testEnv,...args],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   docker('stop','-t','1','rabbitmq');
@@ -602,7 +603,7 @@ if (process.env.RUN_PAYMENT_BENCHMARK === '1') {
     const { entries: confirmedAt } = queryWorker('booking',
       "SELECT jsonb_object_agg(id,updated_at) AS entries FROM bookings WHERE id=ANY(string_to_array($1,',')::uuid[]) AND state='CONFIRMED'",
       ids);
-    const logs = execFileSync('docker',['compose','--env-file','.env.booking-test','logs','--no-log-prefix','--no-color','--tail','5000','booking'],{
+    const logs = execFileSync('docker',['compose','--env-file',testEnv,'logs','--no-log-prefix','--no-color','--tail','5000','booking'],{
       encoding:'utf8',maxBuffer:2*1024*1024,
     }).split('\n').flatMap(line => {
       try {
@@ -646,7 +647,7 @@ test('A cancelled pending hold stays closed when delayed Hold and Prepare arrive
   const roomId = created.body.data.id;
   const price = await request('POST',api+'/quotes',{token,body:{roomId,checkIn:dateAfter(80),checkOut:dateAfter(81),guestCount:1}});
   assert.equal(price.status,201);
-  const docker = (...args) => execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+  const docker = (...args) => execFileSync('docker',['compose','--env-file',testEnv,...args],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   let statusUrl, bookingId;
@@ -706,7 +707,7 @@ test('A cancelled pending hold stays closed when delayed Hold and Prepare arrive
 
 
 function brokerQueueDepth(queue) {
-  const result = execFileSync('docker',['compose','--env-file','.env.booking-test','exec','-T',
+  const result = execFileSync('docker',['compose','--env-file',testEnv,'exec','-T',
     'rabbitmq','rabbitmqctl','list_queues','-p','booking','name','messages','--formatter=json'],{ encoding:'utf8' });
   const queues = JSON.parse(result.slice(result.indexOf('[')));
   return Number(queues.find(item => item.name === queue).messages);
@@ -759,7 +760,7 @@ test('Gateway rejects oversized bodies and preserves an explicit Origin allowlis
 test('Database and broker restart preserve booking data in named volumes', { timeout: 60000 }, async () => {
   const fixture = await createTestBooking();
   const first = (await fixture.read()).body.data;
-  execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','2','postgres','rabbitmq'],{
+  execFileSync('docker',['compose','--env-file',testEnv,'restart','-t','2','postgres','rabbitmq'],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   await retryReading(() => request('GET','/health/ready'),res => res.status===200,30000);
@@ -947,7 +948,7 @@ test('Inventory rejects an expired hold even when the expiry scan is paused', { 
     assert.equal((await webhook(transfer)).body.success,true);
     await pollBooking(booking.read,['REFUND_PENDING'],13000);
     assert.equal(queryWorker('booking','SELECT state FROM booking_sagas WHERE booking_id=$1',held.bookingId).state,'WAIT_REFUND');
-    execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','booking'],{
+    execFileSync('docker',['compose','--env-file',testEnv,'restart','-t','1','booking'],{
       encoding:'utf8',stdio:['ignore','pipe','pipe'],
     });
     await retryReading(booking.read,response=>response.body.data?.state==='REFUND_PENDING');
@@ -984,7 +985,7 @@ test('A confirmed reservation is recovered from Inventory before its delayed res
       "SELECT sent_at IS NULL AS delayed FROM outbox WHERE envelope->>'type'='ReservationConfirmed.v1' AND envelope->'payload'->>'bookingId'=$1",
       item.bookingId).delayed,true);
     assert.equal((await booking.read()).body.data.state,'CONFIRMING');
-    execFileSync('docker',['compose','--env-file','.env.booking-test','restart','-t','1','booking'],{
+    execFileSync('docker',['compose','--env-file',testEnv,'restart','-t','1','booking'],{
       encoding:'utf8',stdio:['ignore','pipe','pipe'],
     });
     await retryReading(booking.read,response=>response.body.data?.state==='CONFIRMING',5000);
@@ -1003,7 +1004,7 @@ test('A confirmed reservation is recovered from Inventory before its delayed res
 test('Compensation waits while Inventory is offline and resumes after it restarts', { timeout:45000 }, async () => {
   const booking=await createTestBooking();
   const id=(await booking.read()).body.data;
-  const docker=(...args)=>execFileSync('docker',['compose','--env-file','.env.booking-test',...args],{
+  const docker=(...args)=>execFileSync('docker',['compose','--env-file',testEnv,...args],{
     encoding:'utf8',stdio:['ignore','pipe','pipe'],
   });
   try {
