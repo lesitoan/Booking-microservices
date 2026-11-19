@@ -9,7 +9,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="mx-auto grid max-w-7xl gap-3 px-4 py-4 sm:flex sm:items-center sm:justify-between sm:px-6">
           <Link
             href="/"
             className="inline-flex min-h-11 items-center gap-2 text-xl font-semibold text-primary"
@@ -61,7 +61,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       {children}
-      <footer className="mx-auto mt-10 max-w-7xl border-t border-border px-4 py-6 text-sm text-muted sm:px-6">
+      <footer className="mx-auto mt-10 max-w-7xl border-t border-border-strong px-4 py-6 text-sm text-muted sm:px-6">
         An Nhiên · Đặt phòng trực tiếp · Giá thanh toán theo báo giá của cơ sở
       </footer>
     </>

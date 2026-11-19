@@ -14,7 +14,7 @@
 
 - Lint, TypeScript, production build và proxy property thật qua Gateway.
 - Kiểm tra trình duyệt local: Select, lịch, Dialog; desktop 4 cột, mobile 375px không tràn ngang.
-- Luồng Customer thực tế: đăng ký tài khoản thử local → đăng nhập → báo giá → booking được giữ → hủy thành công → reload khôi phục phiên → lịch sử → đăng xuất. Booking thử đã hủy để giải phóng phòng. Không có lỗi page runtime trong lượt này.
+- Luồng Customer thực tế: đăng ký tài khoản thử local → đăng nhập → báo giá → booking được giữ → hủy thành công → reload khôi phục phiên → lịch sử → đăng xuất. Booking thử đã hủy để giải phóng phòng. Không có lỗi page runtime trong lượt này. Kiểm tra responsive cuối đã sửa đường chia footer và cho header mobile xếp hai hàng có chủ đích. HTTP 401 của refresh khi trình duyệt chưa có cookie là trạng thái guest bình thường, không phải lỗi kết nối.
 - Chưa chạy giao dịch/chuyển tiền hoặc giả lập webhook SePay để nghiệm thu end-to-end thanh toán. QR/payment UI đã nối API; đây chưa phải bằng chứng đã đối soát tiền thành công.
 - Không thêm bộ kiểm thử tự động hoặc dependency test vào FE theo yêu cầu.
 
