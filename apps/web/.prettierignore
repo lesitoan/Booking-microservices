@@ -1,0 +1,6 @@
+.next/
+node_modules/
+.agents/
+package-lock.json
+contracts/
+src/types/api.generated.d.ts

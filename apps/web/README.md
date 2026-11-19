@@ -1,11 +1,44 @@
 # Web frontend
 
-**Kế hoạch: Next.js App Router + TypeScript, Redux Toolkit + React Redux, RTK Query và Tailwind/shadcn. Chưa bootstrap hoặc viết code FE.**
+Next.js App Router + TypeScript, Redux Toolkit, React Redux, RTK Query, Tailwind và Radix/shadcn. Giao diện tiếng Việt, tông xanh dương; Customer và Admin dùng chung bộ UI.
 
-Ứng dụng Customer/Admin cho một cơ sở khách sạn/homestay. Thiết kế tông sáng, ảnh phòng lớn, xanh dương là màu chủ đạo; Admin gọn và ưu tiên thao tác. Áp dụng skill UI/UX local đã cài. Button, Input, DatePicker và các primitive dùng một bộ cấu hình chung cho toàn FE. Màn hình chia component theo vùng chức năng; logic được đưa vào custom hook, Context, Redux hoặc RTK Query theo đúng phạm vi.
+## Chạy local
 
-Xem [kế hoạch frontend](docs/FRONTEND_PLAN.md) để duyệt stack, cấu trúc thư mục, luồng nghiệp vụ và các mốc triển khai. Giai đoạn hiện tại chưa triển khai kiểm thử FE; các lệnh và thư mục trong kế hoạch là dự kiến.
+Backend cần chạy trước tại Gateway cổng 18080. Trong thư mục này:
 
-Frontend chỉ gọi Gateway. Schema API là snapshot riêng của web; không import source backend. Access token trong memory, refresh cookie HttpOnly; backend quyết định trạng thái đặt phòng/thanh toán và quyền truy cập.
+```powershell
+npm ci
+Copy-Item .env.example .env.local
+npm run dev
+```
 
-Chỉ bắt đầu cài dependency và viết code sau khi người dùng duyệt kế hoạch.
+Mở http://localhost:3001. Trang /design-system xem Button, Input, Select, DateRangePicker, Dialog và trạng thái API thật. Đây là mốc nền tảng; chưa có luồng đặt phòng hoặc Admin hoàn chỉnh.
+
+API_GATEWAY_URL là địa chỉ Gateway phía Next server, mặc định http://127.0.0.1:18080. Để NEXT_PUBLIC_API_ORIGIN trống khi dùng proxy cùng origin /api/v1; trình duyệt không cần biết cổng backend. Identity và Gateway local phải cho phép CORS_ORIGINS chứa http://localhost:3001 và http://127.0.0.1:3001 để refresh/logout kiểm tra Origin. Không đưa secret backend vào biến NEXT_PUBLIC_.
+
+## Cấu trúc
+
+- src/app: routing, layout, metadata và error boundary.
+- src/screens: ghép component của từng màn.
+- src/features: auth, catalog, bookings, payments; endpoint và model theo tính năng.
+- src/store: store theo Provider, typed hooks và RTK Query base API.
+- src/components/ui, components/form, components/feedback: bộ UI dùng chung.
+- src/hooks, lib: logic tái sử dụng, định dạng, cấu hình ngày, lỗi API.
+- src/styles/tokens.css: màu, typography và token thống nhất.
+- contracts/gateway.openapi.json: snapshot riêng của web, không import source backend.
+
+Access token ở memory, refresh cookie HttpOnly. Store riêng theo Provider; refresh request được điều phối qua mutex. Cache xóa khi đăng xuất/hết phiên hoặc đổi tài khoản. Retry intent dùng Idempotency-Key theo user + scope + hash payload, không lưu token hoặc nội dung form vào sessionStorage.
+
+## Kiểm tra và cập nhật API
+
+```powershell
+npm run api:generate
+npm run lint
+npm run typecheck
+npm run build
+npm start
+```
+
+Để cập nhật schema, sao chép bản OpenAPI Gateway đã duyệt vào contracts/gateway.openapi.json rồi sinh lại kiểu. Chưa thêm bộ kiểm thử FE theo yêu cầu. Lint, TypeScript, build và kiểm tra UI bằng trình duyệt vẫn được thực hiện.
+
+Xem [kế hoạch](docs/FRONTEND_PLAN.md) và [tiến độ](docs/IMPLEMENTATION_STATUS.md). Skill trong .agents được ignore khỏi Git.

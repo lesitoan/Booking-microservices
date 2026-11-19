@@ -1,6 +1,6 @@
 # Kế hoạch triển khai frontend
 
-Ngày cập nhật: 20/11/2026. Trạng thái: bản kế hoạch chờ người dùng duyệt; chưa bootstrap hoặc viết code FE.
+Ngày cập nhật: 20/11/2026. Trạng thái: người dùng đã duyệt và cho triển khai. Đã bootstrap FE, bộ UI chung và lớp dữ liệu; đang chọn wireframe trước các màn nghiệp vụ.
 
 ## 1. Các quyết định đã chốt
 
@@ -55,7 +55,7 @@ Không mở rộng ngoài P0 sang nhiều cơ sở, giỏ nhiều phòng, chat, 
 
 Redux Toolkit là cách triển khai Redux của dự án; không tự viết lại các action/reducer theo kiểu Redux cũ. Dependency chính dự kiến là `@reduxjs/toolkit` và `react-redux`; RTK Query nằm trong Toolkit. Không cần thêm một thư viện query hoặc HTTP client thứ hai cho cùng chức năng.
 
-Các phiên bản cụ thể sẽ được đối chiếu tương thích khi bootstrap và khóa trong `apps/web/package-lock.json`. Chưa cài dependency trong bước lập kế hoạch.
+Các phiên bản cụ thể sẽ được đối chiếu tương thích khi bootstrap và khóa trong `apps/web/package-lock.json`. Dependency đã cài và khóa phiên bản trong bước bootstrap.
 
 ## 4. Kiến trúc Next.js và Redux
 

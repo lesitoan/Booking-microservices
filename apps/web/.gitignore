@@ -1,3 +1,9 @@
-# Local agent skills
 /.agents/
 /skills-lock.json
+/node_modules/
+/.next/
+/out/
+/.env*
+!/.env.example
+*.tsbuildinfo
+next-env.d.ts
