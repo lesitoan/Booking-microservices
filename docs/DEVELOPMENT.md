@@ -40,6 +40,8 @@ pnpm dev:remote
 
 Lệnh build ứng dụng, chạy migration trên bốn database từ `.env.booking-remote`, rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. Cấu hình `REMOTE_CA_FILE` cũng áp dụng cho cách chạy này. Dùng Ctrl+C trong terminal đã khởi động để dừng cả nhóm tiến trình.
 
+Tiền tố `.env.booking` dùng tên dự án. Mỗi môi trường có một file cấu hình chung cho backend. Compose và bộ khởi chạy Node.js cấp biến theo từng tiến trình. Ví dụ `INVENTORY_DATABASE_URL` cấp cho Inventory, `SEPAY_SANDBOX_API_TOKEN` cấp cho Payment và các URL `*_MIGRATION_URL` cấp cho tiến trình migration.
+
 ## Kiểm thử
 
 ```sh
