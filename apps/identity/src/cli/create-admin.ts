@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { registration } from '../../../../packages/contracts/identity';
-import { sqlCode } from '../../../../packages/technical/db';
-import { ApiError } from '../../../../packages/technical/http';
-import { Users } from '../data/users';
-import { IdentityDatabase } from '../data/identity-database';
+import { registration } from '../contracts/identity';
+import { sqlCode } from '../platform/db';
+import { ApiError } from '../platform/http';
+import { UsersRepository } from '../modules/auth/users.repository';
+import { IdentityDatabase } from '../modules/database/identity-database';
 
 async function main(): Promise<void> {
   const [email, ...nameParts] = process.argv.slice(2);
@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const { data: account } = input;
   const database = new IdentityDatabase();
   try {
-    await new Users(database).createAdmin(account.email, account.displayName, account.password);
+    await new UsersRepository(database).createAdmin(account.email, account.displayName, account.password);
   } finally {
     await database.onApplicationShutdown();
   }

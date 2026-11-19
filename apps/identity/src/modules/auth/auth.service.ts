@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { createHash, createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto';
 import { SignJWT } from 'jose';
 import type { z } from 'zod';
-import { issuer } from '../../../../packages/technical/auth';
-import { configuredGatewayOriginList, env } from '../../../../packages/technical/config';
-import { ApiError } from '../../../../packages/technical/http';
+import { issuer } from '../../platform/auth';
+import { configuredGatewayOriginList, env } from '../../platform/config';
+import { ApiError } from '../../platform/http';
 import {
   credentials,
   registration,
   serviceTokenRequest,
-} from '../../../../packages/contracts/identity';
-import { accessTokenSeconds, type User } from '../core/identity';
-import { Users } from '../data/users';
+} from '../../contracts/identity';
+import { accessTokenSeconds, type User } from '../../domain/identity';
+import { UsersRepository } from './users.repository';
 
 @Injectable()
 export class AuthService {
@@ -22,7 +22,7 @@ export class AuthService {
   private readonly secretHash: Buffer;
   readonly jwk;
 
-  constructor(private readonly users: Users) {
+  constructor(private readonly users: UsersRepository) {
     if (
       this.signingKey.asymmetricKeyType !== 'rsa' ||
       (this.signingKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048

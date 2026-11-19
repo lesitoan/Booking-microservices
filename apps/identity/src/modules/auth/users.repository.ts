@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
-import { sqlCode } from '../../../../packages/technical/db';
-import { ApiError } from '../../../../packages/technical/http';
-import { sessionSeconds, type User } from '../core/identity';
-import { IdentityDatabase } from './identity-database';
+import { sqlCode } from '../../platform/db';
+import { ApiError } from '../../platform/http';
+import { sessionSeconds, type User } from '../../domain/identity';
+import { IdentityDatabase } from '../database/identity-database';
 
 const publicUser = { id: true, email: true, displayName: true, role: true } as const;
 const wrapHash = (password: string) => hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
@@ -13,7 +13,7 @@ const makeToken = () => randomBytes(32).toString('base64url');
 const userView = (user: { id: string; email: string; displayName: string; role: string }): User => ({ ...user, role: user.role as User['role'] });
 
 @Injectable()
-export class Users {
+export class UsersRepository {
   private readonly unknownPasswordHash = wrapHash(randomBytes(32).toString('hex'));
   constructor(private readonly database: IdentityDatabase) {}
 

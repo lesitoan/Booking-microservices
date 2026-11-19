@@ -6,18 +6,18 @@ import {
   CurrentActor,
   PlainResponse,
   UserAccess,
-} from '../../../../packages/technical/nest-http';
-import type { Actor } from '../../../../packages/technical/auth';
-import { profile } from '../../../../packages/technical/config';
-import { ApiError } from '../../../../packages/technical/http';
+} from '../../platform/nest-http';
+import type { Actor } from '../../platform/auth';
+import { profile } from '../../platform/config';
+import { ApiError } from '../../platform/http';
 import {
   credentials,
   emptyBody,
   registration,
   serviceTokenRequest,
-} from '../../../../packages/contracts/identity';
-import { AuthService } from '../application/auth.service';
-import { SameOriginGuard, ServiceCredentialsGuard } from './auth.guards';
+} from '../../contracts/identity';
+import { AuthService } from './auth.service';
+import { SameOriginGuard } from './same-origin.guard';
 
 const cookieName = 'booking_refresh';
 function refreshCookie(request: Request): string | undefined {
@@ -100,20 +100,5 @@ export class AuthController {
   jwks(@Res({ passthrough: true }) response: Response) {
     response.set('Cache-Control', 'public, max-age=60');
     return { keys: [this.auth.jwk] };
-  }
-}
-
-@Controller('internal/v1/identity')
-export class ServiceTokensController {
-  constructor(private readonly auth: AuthService) {}
-  @Post('service-tokens')
-  @HttpCode(200)
-  @UseGuards(ServiceCredentialsGuard)
-  token(
-    @Body(new ContractPipe(serviceTokenRequest)) input: z.infer<typeof serviceTokenRequest>,
-    @Res({ passthrough: true }) response: Response,
-  ) {
-    response.set('Cache-Control', 'no-store');
-    return this.auth.serviceToken(input);
   }
 }

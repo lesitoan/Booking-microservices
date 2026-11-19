@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit, type OnApplicationShutdown } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client';
-import { PrismaDatabase, prismaPoolOptions, prismaTransactionOptions } from '../../../../packages/technical/prisma-database';
+import { PrismaClient } from '../../generated/prisma/client';
+import { PrismaDatabase, prismaPoolOptions, prismaTransactionOptions } from '../../platform/prisma-database';
 
 @Injectable()
 export class IdentityDatabase extends PrismaDatabase implements OnModuleInit, OnApplicationShutdown {

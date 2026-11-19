@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Database } from '../../../../packages/technical/database';
-import { DATABASE } from '../../../../packages/technical/database';
+import type { Database } from '../../platform/database';
+import { DATABASE } from '../../platform/database';
 
 @Injectable()
 export class IdentityRuntime {
