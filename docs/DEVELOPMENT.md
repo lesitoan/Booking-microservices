@@ -50,6 +50,12 @@ docker compose --env-file apps/api-gateway/.env.dev --env-file apps/identity/.en
 
 Nếu dùng CA riêng, thêm `-f compose.remote-tls.yaml` sau `-f compose.remote.yaml`. Compose tự chạy migration trước khi mở các service.
 
+## Cấu trúc NestJS
+
+Mỗi backend có module gốc tại `apps/<service>/src/*.module.ts` và main tại `src/bootstrap/main.ts`. Controller dùng decorator NestJS, guard xác thực/phân quyền và pipe Zod theo contracts hiện có. Application service điều phối use case; các query SQL và adapters nằm trong data. HTTP module dùng interceptor/filter để giữ response envelope, correlation ID và lỗi thống nhất.
+
+Workers khởi động bằng `OnApplicationBootstrap`, dừng trong `BeforeApplicationShutdown`; database pool đóng ở `OnApplicationShutdown`. Gateway dùng controller catch-all với route allowlist và dịch vụ proxy riêng.
+
 ## Kiểm thử
 
 ```sh

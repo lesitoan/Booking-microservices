@@ -6,6 +6,6 @@ Module: booking lifecycle, saga coordinator, steps, late-payment recovery workfl
 
 Không quyết định lịch phòng thay Inventory, không sửa receipt/refund thay Payment. Timeout chưa rõ phải query/reconcile; không refund nhầm reservation đã confirmed. State và command outbox commit cùng local transaction.
 
-Thư mục: `src/entrypoints`, `src/core`, `src/data`, `src/bootstrap`, `database/migrations`, `test`. Core không import Nest/ORM/broker.
+`booking.module.ts` đăng ký providers bằng NestJS DI. `entrypoints/*.controller.ts` xử lý HTTP; `application` điều phối booking và vận hành Saga; `data` giữ persistence và Saga worker; `core` giữ state machine. `bootstrap/booking-runtime.service.ts` quản lý messaging, jobs, readiness và shutdown qua NestJS lifecycle. Migration đặt trong `database/migrations`.
 
 Tham chiếu: [FR-BK / state machine](../../docs/requirements/SRS.md), [use cases](../../docs/requirements/USE_CASES.md), [messages](../../docs/contracts/MESSAGES.md).

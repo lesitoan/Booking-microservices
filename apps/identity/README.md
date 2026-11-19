@@ -4,7 +4,7 @@
 
 Identity quản lý tài khoản, xác thực, phiên và service client. Customer tự đăng ký qua API. Admin được cấp bằng lệnh `pnpm identity:create-admin` theo [hướng dẫn phát triển](../../docs/DEVELOPMENT.md). Identity ký JWT bằng khóa riêng và hỗ trợ refresh rotation cùng thu hồi phiên khi logout.
 
-`src/entrypoints` nhận HTTP/job; `core` chứa domain/application/ports; `data` chứa persistence/crypto adapters; `bootstrap` wiring. Migration đặt `database/migrations`, tests trong `test`.
+`identity.module.ts` đăng ký controller, application service, guards và database provider. `entrypoints/auth.controller.ts` nhận HTTP và quản lý refresh cookie; `application/auth.service.ts` điều phối đăng ký, phiên và ký token; `data/users.ts` truy cập PostgreSQL; `core` giữ kiểu và quy tắc nghiệp vụ. Guard kiểm tra Origin hoặc service credential trước pipe Zod. Migration đặt trong `database/migrations`.
 
 Không sở hữu phòng/booking/payment; không service nào khác đọc users DB trực tiếp.
 

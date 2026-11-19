@@ -84,14 +84,14 @@ Việc scale Gateway sau này không thay đổi idempotency/domain guards ở b
 ```text
 apps/
   api-gateway/
-    src/{routing,policies,observability,bootstrap}/
+    src/{routing,bootstrap}/ + gateway.module.ts
   identity/
   inventory/
   booking/
   payment/
     src/
       entrypoints/{http,messaging,jobs}/
-      core/{domain,application,ports}/
+      core/ + application/
       data/{persistence,messaging,providers}/
       bootstrap/
     database/migrations/
@@ -107,7 +107,7 @@ tools/{sepay-spike,test-adapter}/
 docs/{requirements,architecture,contracts,adr,test-reports}/
 ```
 
-Bốn backend nghiệp vụ cùng tổ chức theo `entrypoints/core/data/bootstrap`, có package workspace và migration riêng. Domain và các adapter thuộc từng service.
+Bốn backend nghiệp vụ tổ chức theo `entrypoints/application/core/data/bootstrap`, có module NestJS, package workspace và migration riêng. Controller nhận HTTP qua decorator; application service điều phối use case; core giữ mô hình nghiệp vụ; data chứa truy vấn và adapter. NestJS dependency injection nối providers trong module. Worker khởi động bằng `OnApplicationBootstrap`, dừng bằng `BeforeApplicationShutdown`; pool PostgreSQL đóng trong `OnApplicationShutdown`.
 
 ### 5.1. Quy tắc phụ thuộc
 
@@ -117,7 +117,7 @@ Bốn backend nghiệp vụ cùng tổ chức theo `entrypoints/core/data/bootst
 4. Core/ports khai báo repository, clock, event publication, participant read client và PaymentProvider interface cần thiết.
 5. Data adapters hiện thực ports, chịu trách nhiệm SQL/transaction, broker, auth verification plumbing và SePay normalization.
 6. Bootstrap là nơi wiring DI/config; domain không đọc `.env`.
-7. `packages/contracts` chứa kiểu/schema wire, không chia sẻ aggregate/ORM entity; `packages/technical` chỉ logger/correlation/config validation/envelope helpers nhỏ.
+7. `packages/contracts` chứa kiểu/schema wire, không chia sẻ aggregate/ORM entity; `packages/technical` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật dùng chung. Các lớp application và domain thuộc module của từng service.
 
 ### 5.2. Module theo service
 

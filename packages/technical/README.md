@@ -1,7 +1,9 @@
-# Tiện ích kỹ thuật dùng chung tối thiểu
+# Tiện ích kỹ thuật dùng chung
 
-Package chứa bootstrap NestJS, HTTP/correlation, config, PostgreSQL, JWT và adapter RabbitMQ dùng chung.
+Package chứa bootstrap và HTTP module NestJS, correlation, validation pipe Zod, response interceptor, exception filter, JWT/service guards, database provider và adapter RabbitMQ.
 
-Không chia sẻ domain model/ORM entities/transaction manager giữa các DB. Không xây framework Saga/broker tổng quát trước khi có vertical slice. Mỗi service vẫn sở hữu transaction boundary, retry policy và quyền của mình.
+`nest-http.ts` giữ hợp đồng HTTP chung. `database.module.ts` đăng ký pool theo service và đóng pool qua lifecycle. Module và application service nghiệp vụ được khai báo trong từng `apps/<service>`.
 
-Tham chiếu: [quy tắc phụ thuộc](../../docs/architecture/ARCHITECTURE.md).
+Mỗi service sở hữu transaction boundary, retry policy, domain model và quyền truy cập database của mình. Các helper transaction/messaging chỉ được dùng với pool của service gọi.
+
+Tham chiếu [quy tắc phụ thuộc](../../docs/architecture/ARCHITECTURE.md).

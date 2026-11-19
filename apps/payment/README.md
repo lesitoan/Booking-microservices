@@ -2,6 +2,8 @@
 
 Ứng dụng NestJS. Sở hữu `payment_db`.
 
+`payment.module.ts` đăng ký controller, application service và provider adapter. `entrypoints/*.controller.ts` khai báo HTTP, `dto/payment.dto.ts` giữ schema truy vấn/quản trị, `application` điều phối mutation và webhook, `data` giữ PostgreSQL và adapters. `bootstrap/payment-runtime.service.ts` quản lý broker, reconciliation và refund workers bằng NestJS lifecycle. Webhook tiếp tục nhận raw bytes và trả `{ success }`; public API dùng response interceptor. Test controller chỉ được đăng ký trong profile test với test adapter.
+
 Module: attempts, transfer instructions, receipts/allocation, provider aliases, reconciliation, refunds và review. SePayTransferAdapter dùng bank-transfer Webhooks/API v2 sandbox; test adapter riêng tạo decline/fault có kiểm soát.
 
 PreparePayment chuẩn bị QR, không tự charge tài khoản khách. Chỉ receipt hợp lệ được allocate; payment success chưa là booking confirmed. API UUID khác webhook ID; bank reference không unique. Refund intent/key phải bền trước HTTP; status cuối từ provider, không suy ra chỉ từ outgoing webhook.

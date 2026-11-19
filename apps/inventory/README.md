@@ -6,7 +6,7 @@ Module: catalog, pricing, quotes, reservation intents, reservations, expiry. Inv
 
 Một `property_profile` duy nhất được seed; Admin sửa hồ sơ và quản lý toàn bộ phòng/giá/lịch. Room code unique toàn cơ sở; không tenant/chủ sở hữu phòng hoặc API chọn/tạo nhiều cơ sở. Customer chỉ tìm phòng theo ngày/số khách, không lọc thành phố/cơ sở.
 
-Các lớp: `entrypoints` HTTP/messages/jobs; `core` domain/application/ports; `data` PostgreSQL/broker; `bootstrap` wiring. Migration và tests riêng. Không thu/hoàn tiền, không sửa Booking DB.
+`inventory.module.ts` đăng ký providers bằng NestJS DI. Ba controller trong `entrypoints` phục vụ public API, Admin và internal API; guard kiểm tra role/service scope, pipe Zod kiểm tra DTO. `application/catalog.service.ts` điều phối transaction; `data` chứa PostgreSQL và xử lý reservation; `core` giữ quy tắc lịch/giá. Worker dùng NestJS lifecycle trong `bootstrap/inventory-runtime.service.ts`. Migration riêng trong `database/migrations`.
 
 Ưu tiên kiểm chứng: overlap/giáp ngày, hai instances, confirm/expire race, release-before-hold, DB constraint/lock thật. Không chứng minh bằng mutex RAM.
 
