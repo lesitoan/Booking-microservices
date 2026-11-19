@@ -1,0 +1,32 @@
+# Kiểm chứng service độc lập — 19/11/2026
+
+## Kết quả
+
+- Identity và Payment dùng Prisma; Inventory và Booking dùng TypeORM. Gateway không có database.
+- Cả năm backend sở hữu dependency, lockfile npm, TypeScript config, Dockerfile, environment example và boundary test riêng. Bốn backend nghiệp vụ sở hữu migration runner/SQL riêng.
+- Không runtime import source/package của service khác. Hợp đồng trung tâm chỉ là spec/tooling; từng consumer giữ schema wire v1 và kiểm thử tương thích riêng.
+- Chỉ compose.yaml ghép hệ thống. Mỗi ứng dụng có image/version riêng; migration job chỉ nhận credential database tương ứng.
+- Nginx phân phối HTTP bằng Docker DNS; RabbitMQ phân phối command/result. Một PostgreSQL local chứa bốn database/roles riêng; có thể chuyển từng URL sang instance riêng.
+
+## Đã thực thi
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| npm ci/build và boundary test cho năm backend | Đạt |
+| Identity được chép ra ngoài repository, npm ci/build/test riêng | Đạt |
+| Docker build từ năm context service riêng | Đạt |
+| Boundary service + contract/environment/architecture | 5 boundary và 8 bài root đạt |
+| Integration, lỗi hạ tầng, idempotency và transaction rollback ORM/SQL | 32/32 đạt |
+| Hai replica cho Identity, Inventory, Booking, Payment, Gateway | HTTP tới đủ hai instance của từng ứng dụng |
+| Tắt một Inventory replica | Routing hội tụ khoảng 4,2 giây; sau đó 12 request liên tiếp thành công; replica được khôi phục |
+| 100 Customer tranh cùng phòng, 20 vòng, toàn bộ ứng dụng có hai replica | Mỗi vòng đúng 1 hold, 99 bị từ chối; database xác nhận đúng 1 HELD/vòng; vòng lâu nhất 3.815 ms |
+
+Các bài mới dùng profile test local và payment adapter giả lập, không tạo giao dịch thật tại provider. Đây là kiểm chứng chức năng/concurrency, chưa phải chứng nhận công suất production.
+
+## Dọn Docker và trạng thái bàn giao
+
+Đã gỡ container cũ thuộc Compose project booking-test và image booking-backend:test cũ. Đã xóa thêm 1,364 GB cache từ đồ thị build backend chung cũ bằng ID cụ thể. Giữ named volumes PostgreSQL/RabbitMQ, các image hiện tại và tài nguyên của dự án khác.
+
+Image đang chạy: booking-identity:local, booking-inventory:local, booking-booking:local, booking-payment:local, booking-api-gateway:local. API test: http://localhost:18080/api/v1.
+
+Lệnh tái kiểm tra và cập nhật từng service ở [DEVELOPMENT](DEVELOPMENT.md). Nginx có thời gian hội tụ DNS khi replica dừng đột ngột; transport error có thể xảy ra trong khoảng này. Proxy không tự phát lại mutation. Gateway rate limit hiện tính theo replica; giới hạn tổng cần được áp dụng tại ingress khi triển khai public nhiều Gateway.

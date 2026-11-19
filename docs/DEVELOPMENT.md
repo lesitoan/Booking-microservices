@@ -1,109 +1,80 @@
-# Chạy backend khi phát triển
+# Phát triển và chạy hệ thống
 
-Backend chạy trên máy dev và kết nối PostgreSQL, RabbitMQ trên server. Cần Node.js 24 và pnpm 11.25. Chạy các lệnh từ thư mục gốc.
+Mỗi thư mục trong `apps/identity`, `apps/inventory`, `apps/booking`, `apps/payment`, `apps/api-gateway` là một dự án Node/NestJS độc lập. Có thể chép riêng một thư mục, chạy `npm ci`, build và tạo Docker image mà không cần root repository. Node.js 24 trở lên.
+
+## Chạy hệ thống local
+
+Từ root, cần pnpm 11.25 cho công cụ điều phối và Docker Compose:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm infra:env dev
+pnpm infra:env test
+docker compose --env-file config/test/.env up -d --build --wait
 ```
 
-Chạy lệnh tạo cấu hình một lần. Nếu đã có cấu hình remote theo bố cục cũ, lệnh chuyển các giá trị hiện có sang các file mới.
+API ở `http://localhost:18080/api/v1`, readiness ở `http://localhost:18080/health/ready`. Profile test dùng PostgreSQL/RabbitMQ local và payment adapter giả lập. Named volumes giữ dữ liệu qua `docker compose down`; không dùng `down -v` nếu muốn giữ dữ liệu.
 
-| File | Cấu hình |
-| --- | --- |
-| `apps/api-gateway/.env.dev` | Cổng Gateway, CORS, JWT issuer và đường dẫn CA |
-| `apps/identity/.env.dev` | DB Identity, khóa ký JWT và khóa xác thực service Booking |
-| `apps/inventory/.env.dev` | DB Inventory và RabbitMQ |
-| `apps/booking/.env.dev` | DB Booking và RabbitMQ |
-| `apps/payment/.env.dev` | DB Payment, RabbitMQ và SePay |
-| `infra/postgres/.env.dev` | Bốn URL dùng riêng cho tiến trình migration |
-
-Điền URL PostgreSQL và RabbitMQ đã được cấp vào file tương ứng. Các file `.env.dev` được Git bỏ qua. Chia sẻ credential qua kênh riêng.
-
-Server cần bốn database `identity_db`, `inventory_db`, `booking_db`, `payment_db`, với role app và migration tương ứng. Inventory cần extension `btree_gist`. Dịch vụ `migrate` áp dụng schema và seed lên database đích khi khởi động. RabbitMQ cần vhost `booking`, topology v1 và quyền riêng cho ba worker. Xem [PostgreSQL](../infra/postgres/README.md) và [RabbitMQ](../infra/rabbitmq/README.md) để đối chiếu với cấu hình server.
-
-Giới hạn inbound vào IP được phép hoặc dùng SSH tunnel. Với kết nối qua TLS, dùng URL PostgreSQL có `sslmode=verify-full` và URL broker `amqps://` phù hợp chứng thư của server. Chỉ đặt credential trong file local. Hồ sơ test và benchmark vẫn dùng các database, broker và volume local riêng.
-
-Nếu server dùng CA riêng, điền `REMOTE_CA_FILE` trong `apps/api-gateway/.env.dev` bằng đường dẫn đến CA bundle PEM đã được xác nhận. Dùng hostname hoặc IP có trên chứng thư. [Cách Node.js nạp CA bổ sung](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
+## Build và phát hành riêng
 
 ```sh
-pnpm dev:remote
+cd apps/inventory
+npm ci
+npm run build
+npm test
+docker build -t booking-inventory:my-version .
 ```
 
-Lệnh build ứng dụng, nạp các file `.env.dev`, chạy migration rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. `GET /health/live` kiểm tra tiến trình. `GET /health/ready` kiểm tra kết nối cần thiết. Dùng Ctrl+C trong terminal đã khởi động để dừng các tiến trình.
-
-### Tạo tài khoản
-
-Customer tự đăng ký qua `POST /api/v1/auth/register`. Để cấp tài khoản Admin, chạy lệnh sau từ thư mục gốc sau khi database Identity đã được migrate.
+Mỗi service có Dockerfile, package-lock.json, .dockerignore, .env.example, tsconfig và migration riêng. Compose chỉ ghép các image. Biến `IDENTITY_IMAGE_TAG`, `INVENTORY_IMAGE_TAG`, `BOOKING_IMAGE_TAG`, `PAYMENT_IMAGE_TAG`, `GATEWAY_IMAGE_TAG` chọn phiên bản độc lập. Khi có image mới, cập nhật đúng service; không cần rebuild các service còn lại.
 
 ```sh
-pnpm identity:create-admin manager@example.test "Quản trị viên"
+docker compose --env-file config/test/.env build inventory
+docker compose --env-file config/test/.env up -d --no-deps inventory
 ```
 
-Lệnh sinh mật khẩu ngẫu nhiên và hiển thị một lần trong terminal. Tài khoản được lưu trong PostgreSQL với mật khẩu đã băm. Nếu email đã tồn tại, lệnh trả lỗi. Cả hai vai trò đăng nhập qua `POST /api/v1/auth/login`.
+Nếu phiên bản có migration mới, chạy job `inventory-migrate` trước khi cập nhật runtime. Mỗi job chỉ nhận credential migration của database tương ứng. Các service đợi riêng migration của mình; Gateway và Nginx không buộc các backend khởi động lại theo.
 
-### Chạy backend bằng Docker Compose
+## Module và database
 
-```sh
-docker compose --env-file apps/api-gateway/.env.dev --env-file apps/identity/.env.dev -f compose.remote.yaml up -d --build --wait
-```
-
-Nếu dùng CA riêng, thêm `-f compose.remote-tls.yaml` sau `-f compose.remote.yaml`. Compose tự chạy migration trước khi mở các service.
-
-## Cấu trúc NestJS
-
-Mỗi backend có module gốc tại `apps/<service>/src/*.module.ts` và main tại `src/bootstrap/main.ts`. Controller dùng decorator NestJS, guard xác thực/phân quyền và pipe Zod theo contracts hiện có. Application service điều phối use case; các query SQL và adapters nằm trong data. HTTP module dùng interceptor/filter để giữ response envelope, correlation ID và lỗi thống nhất.
-
-Workers khởi động bằng `OnApplicationBootstrap`, dừng trong `BeforeApplicationShutdown`; database pool đóng ở `OnApplicationShutdown`. Gateway dùng controller catch-all với route allowlist và dịch vụ proxy riêng.
-
-## ORM và quyền sở hữu database
-
-| Service | ORM | Model |
+| Service | ORM | Modules chính |
 | --- | --- | --- |
-| Identity | Prisma | `apps/identity/prisma/schema.prisma` |
-| Payment | Prisma | `apps/payment/prisma/schema.prisma` |
-| Inventory | TypeORM | `apps/inventory/src/data/entities.ts` |
-| Booking | TypeORM | `apps/booking/src/data/entities.ts` |
+| Identity | Prisma | Auth, Service Auth, Database |
+| Inventory | TypeORM | Catalog, Quotes, Reservations, Internal API |
+| Booking | TypeORM | Bookings, Workflow, Sagas, Participants |
+| Payment | Prisma | Attempts, Webhooks, Operations, Providers |
+| API Gateway | Không DB | Routing |
 
-Mỗi service có client hoặc DataSource và pool riêng, kết nối bằng biến `<SERVICE>_DATABASE_URL`. Entity, Prisma schema và generated client thuộc service đó. Gateway không kết nối database.
+Schema/client Prisma và entity/DataSource thuộc từng service. SQL migration hiện có quản lý schema, constraint và quyền; không bật TypeORM synchronize hoặc dùng prisma db push. CRUD dùng ORM; lock/range/lease phức tạp dùng SQL có tham số trên cùng transaction ORM. Mỗi replica có pool giới hạn 10 connection; cần tính tổng pool khi tăng replica.
 
-`pnpm db:generate` sinh hai Prisma client local trong `apps/<service>/src/generated/prisma`; thư mục này được Git bỏ qua. `pnpm build` và `pnpm typecheck` tự chạy bước generate. Build Docker cũng sinh client trên Linux.
+## Scale và thay thế replica
 
-SQL migration trong `apps/<service>/database/migrations` tiếp tục là nguồn quản lý schema, constraint, index, seed và quyền PostgreSQL; chạy qua `pnpm migrate` sau build với migration URL tương ứng. Không chạy `prisma db push`, `prisma migrate` hoặc bật TypeORM `synchronize` trên các database này. Việc đổi ORM dùng lại schema/dữ liệu hiện có và không thêm migration.
+```sh
+docker compose --env-file config/test/.env up -d --wait --scale identity=2 --scale inventory=2 --scale booking=2 --scale payment=2 --scale gateway=2
+```
 
-CRUD dùng Prisma client hoặc TypeORM repository. Range/exclusion constraint, advisory lock, worker lease và các transition phức tạp vẫn dùng SQL có tham số. `Database.transaction` chạy các câu lệnh này trên transaction của ORM; repository hoặc Prisma transaction client trong callback dùng cùng connection. State nghiệp vụ, idempotency, inbox và outbox commit cùng transaction. Số tiền VND tiếp tục trả về API dưới dạng chuỗi.
+Nginx dùng Docker DNS để cập nhật địa chỉ replica và round-robin HTTP; chỉ cổng của Nginx được bind ra máy. RabbitMQ chia command/result cho consumer; state, inbox/outbox, lease và khóa đặt phòng nằm ở database, không dùng mutex RAM để đảm bảo nghiệp vụ. Proxy không tự retry mutation. Khi tắt đột ngột một replica, có thể có request lỗi trong lúc Docker DNS/Nginx cập nhật; kiểm thử yêu cầu routing hồi phục trong 20 giây và sau đó 12 request liên tiếp thành công. Rate budget trong Gateway hiện áp dụng theo replica; khi public nhiều Gateway cần cấu hình quota tổng tại ingress/API management theo tải thực tế.
+
+## Cấu hình phát triển với hạ tầng remote
+
+`pnpm infra:env dev` tạo file runtime riêng `apps/<service>/.env.dev` và migration riêng `apps/<service>/.env.migration`. Với cấu hình cũ, `node tools/split-dev-migrations.mjs` tách migration credential mà không sửa runtime credential. Dùng `pnpm build` rồi `pnpm dev:remote` nếu muốn launcher local; hoặc tự chạy từng service. Compose cũng dùng hạ tầng remote khi `COMPOSE_PROFILES` rỗng và URL trong file của từng service trỏ tới server. `REMOTE_CA_FILE` tùy chọn gắn CA đã xác nhận, không tắt kiểm tra TLS.
 
 ## Kiểm thử
 
 ```sh
-pnpm typecheck
-pnpm infra:env test
-docker compose --env-file config/test/.env build gateway
-docker compose --env-file config/test/.env up -d --wait
+pnpm install:services
+pnpm build
+pnpm test
 pnpm test:integration
-docker compose --env-file config/test/.env down
-```
-
-Tạo profile test hoặc benchmark khi cần chạy bộ kiểm thử tương ứng. Cấu hình được tạo trong `config/test/` hoặc `config/benchmark/` và được Git bỏ qua. Profile test dùng cổng 18080, DB, broker và volume riêng. Lệnh `down` giữ dữ liệu trong named volumes. Đổi credential của một môi trường đang dùng cần cập nhật DB, role và broker tương ứng.
-
-Kiểm thử tích hợp và tranh phòng tự tạo tài khoản ngẫu nhiên trong database test. Customer được đăng ký qua API, còn Admin được tạo bằng lệnh nội bộ trong container Identity.
-
-Khi phát triển trực tiếp bằng Node, chạy `pnpm build` rồi dùng `pnpm --filter @booking/<tên-app> start` với biến môi trường phù hợp. URL DB, broker và upstream khi đó phải trỏ đến các endpoint mà máy này truy cập được. Tên host bên trong Compose chỉ có hiệu lực trong mạng Compose.
-
-
-## Kiểm thử tranh phòng
-
-```sh
-docker compose --env-file config/test/.env up -d --wait --scale inventory=2
+pnpm test:scaling
 pnpm test:concurrency
 ```
 
-Bộ test tạo 100 tài khoản Customer, gọi Gateway để tranh một phòng ở 20 khoảng ngày độc lập và truy vấn Inventory DB ở cuối. Profile test nâng giới hạn theo IP để các request từ cùng máy chạy được. Kết quả lần chạy đầu là 20/20 vòng có đúng 1 hold và 99 phản hồi nghiệp vụ `ROOM_UNAVAILABLE`. PostgreSQL lưu đúng một reservation `HELD` mỗi khoảng. Vòng lâu nhất mất 4.055 ms từ lúc gửi các yêu cầu booking đến lúc đọc đủ kết quả.
+`pnpm test` chạy boundary test của từng service, architecture check, contract và kiểm tra scope môi trường. Integration kiểm tra auth, CRUD, booking/payment, rollback ORM/SQL, outbox/inbox, timeout/restart và hoàn tiền giả lập. Scaling test kiểm tra Nginx thực sự phân phối tới các replica. Concurrency test dùng 100 Customer và hai Inventory qua 20 vòng tranh phòng. Chỉ chạy các bài này trên profile test riêng.
 
+Spec HTTP ở [OpenAPI](../contracts/openapi/openapi.json); command/result ở [Messages](contracts/MESSAGES.md). Contracts trung tâm là tài liệu/tooling và fixture tương thích; runtime service không import chúng. Mỗi thay đổi wire cần giữ tương thích hoặc phát hành phiên bản mới.
 
 ## Gọi API từ Gateway
 
-File [OpenAPI 3.1](../packages/contracts/openapi/openapi.json) mô tả route, schema và yêu cầu quyền. Các route nghiệp vụ public dùng `/api/v1`. Route `/internal/v1` đi trực tiếp trong mạng backend với service token phù hợp.
+File [OpenAPI 3.1](../contracts/openapi/openapi.json) mô tả route, schema và yêu cầu quyền. Các route nghiệp vụ public dùng `/api/v1`. Route `/internal/v1` đi trực tiếp trong mạng backend với service token phù hợp.
 
 | Luồng | Các bước gọi chính |
 | --- | --- |
@@ -138,3 +109,5 @@ docker compose --env-file config/benchmark/.env down
 Benchmark availability dùng volume và Gateway riêng ở cổng 18081, giữ rate limit mặc định 1.800 request đọc/phút/IP. Để chạy phép đo xác nhận và mutation trên stack test, đặt `RUN_PAYMENT_BENCHMARK=1` rồi chạy `pnpm test:integration`. Số đo thô lưu trong `test-results/`.
 
 Log JSON HTTP có `correlationId`, status và `durationMs`. Booking ghi riêng thời gian đọc quote từ Inventory. Inventory, Booking và Payment ghi các số đếm outbox và nghiệp vụ theo chu kỳ 30 giây. Dùng timeline Saga để theo message ID và dùng `rabbitmqctl list_queues -p booking name messages` bên trong broker để kiểm tra độ sâu retry/DLQ.
+
+Bằng chứng kiểm thử sau khi tách service nằm trong [báo cáo tách service](SERVICE_ISOLATION_REPORT.md).

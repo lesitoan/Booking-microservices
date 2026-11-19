@@ -1,6 +1,6 @@
 # Kiến trúc đề xuất và cấu trúc dự án
 
-**Đặc tả thiết kế 0.3 — chưa triển khai.** [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Các diagram mô tả kiến trúc mục tiêu, không phải hệ thống đang chạy.
+**Đặc tả thiết kế 0.4.** Cấu trúc backend và cách chạy hiện hành được đối chiếu trong [hướng dẫn phát triển](../DEVELOPMENT.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md). Các bảng dữ liệu dưới đây là mô hình logic, không thay thế migration thuộc từng service. [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Các diagram mô tả kiến trúc mục tiêu, không phải hệ thống đang chạy.
 
 ## 1. Kiến trúc tổng thể và quyết định chính
 
@@ -15,10 +15,10 @@
 | Giao tiếp | REST JSON cho public/read nội bộ, RabbitMQ cho command/result Saga |
 | Provider | SePay bank-transfer sandbox, adapter trong Payment; test adapter gây lỗi riêng |
 | Discovery | Service names trong Docker network; không hard-code IP |
-| Persistence | TypeORM + PostgreSQL driver, migration rõ ràng; đường reservation dùng transaction/SQL có kiểm soát |
-| Công cụ backend | pnpm workspace, Node test runner, integration với PostgreSQL/RabbitMQ thật và driver benchmark trong `tests/load` |
+| Persistence | Identity/Payment dùng Prisma; Inventory/Booking dùng TypeORM; mỗi service sở hữu schema/entity, transaction và migration |
+| Công cụ backend | npm/lockfile/build riêng từng service; root pnpm chỉ điều phối kiểm thử và tài liệu, không cung cấp runtime dependency |
 
-Kiến trúc tổng thể là Microservices; nội bộ bốn service nghiệp vụ áp dụng các nguyên tắc Clean/Hexagonal với entrypoints/core/data, domain model và ports/adapters. Gateway tổ chức theo routing/policies, không cần domain layer. CQRS hoặc một kiến trúc khác nhau cho từng service chưa thuộc thiết kế này. Phiên bản dependency và lockfile phải được cung cấp khi triển khai; không dùng provider simulator thường trực, provider_sim_db, Redis lock hoặc workflow engine trong P0.
+Kiến trúc tổng thể là Microservices; nội bộ bốn service nghiệp vụ tổ chức theo feature module NestJS, domain model và adapter thuộc service. Gateway tổ chức theo routing/policies, không cần domain layer. CQRS hoặc một kiến trúc khác nhau cho từng service chưa thuộc thiết kế này. Phiên bản dependency và lockfile phải được cung cấp khi triển khai; không dùng provider simulator thường trực, provider_sim_db, Redis lock hoặc workflow engine trong P0.
 
 ## 2. Context — C4 Level 1
 
@@ -82,32 +82,26 @@ Việc scale Gateway sau này không thay đổi idempotency/domain guards ở b
 ## 5. Cấu trúc monorepo
 
 ```text
-apps/
-  api-gateway/
-    src/{routing,bootstrap}/ + gateway.module.ts
-  identity/
-  inventory/
-  booking/
-  payment/
-    src/
-      entrypoints/{http,messaging,jobs}/
-      core/ + application/
-      data/{persistence,messaging,providers}/
-      bootstrap/
-    database/migrations/
-    test/{unit,integration}/
-  web/
-    src/{app,pages,features,shared}/
-packages/
-  contracts/{openapi,events,examples}/
-  technical/
-infra/{docker,postgres,rabbitmq}/
-tests/{contracts,integration,e2e,concurrency,fault,load}/
-tools/{sepay-spike,test-adapter}/
-docs/{requirements,architecture,contracts,adr,test-reports}/
+apps/<service>/
+  package.json + package-lock.json
+  Dockerfile + .dockerignore + .env.example
+  tsconfig.json
+  src/
+    main.ts + app.module.ts
+    modules/<feature>/{*.module,*.controller,*.service,*.repository}.ts
+    domain/
+    platform/
+    contracts/
+  database/migrations/       # Bốn service nghiệp vụ
+  prisma/                    # Identity và Payment
+  test/
+contracts/{openapi,events}/  # Spec/tooling, không là runtime SDK
+compose.yaml                # Ghép image, DB/broker và Nginx discovery
+infra/{docker,postgres,rabbitmq,nginx}/
+tests/{contracts,integration,architecture,scaling,concurrency}/
 ```
 
-Bốn backend nghiệp vụ tổ chức theo `entrypoints/application/core/data/bootstrap`, có module NestJS, package workspace và migration riêng. Controller nhận HTTP qua decorator; application service điều phối use case; core giữ mô hình nghiệp vụ; data chứa truy vấn và adapter. NestJS dependency injection nối providers trong module. Worker khởi động bằng `OnApplicationBootstrap`, dừng bằng `BeforeApplicationShutdown`; pool PostgreSQL đóng trong `OnApplicationShutdown`.
+Mỗi backend có feature module, dependency/lockfile, Dockerfile và build riêng; bốn service nghiệp vụ sở hữu migration riêng. Controller nhận HTTP qua decorator; application service điều phối use case; core giữ mô hình nghiệp vụ; data chứa truy vấn và adapter. NestJS dependency injection nối providers trong feature module của từng service. Dependency, lockfile, build context và migration runner đều nằm trong service. Runtime không import source bên ngoài thư mục của mình. Worker khởi động bằng `OnApplicationBootstrap`, dừng bằng `BeforeApplicationShutdown`; pool PostgreSQL đóng trong `OnApplicationShutdown`.
 
 Identity và Payment dùng Prisma với schema/client riêng; Inventory và Booking dùng TypeORM với entity/DataSource riêng. CRUD dùng ORM; các câu SQL chuyên biệt chạy trên transaction của ORM. Migration SQL tiếp tục giữ constraint PostgreSQL và quyền theo database, TypeORM tắt synchronize.
 
@@ -119,17 +113,17 @@ Identity và Payment dùng Prisma với schema/client riêng; Inventory và Book
 4. Core/ports khai báo repository, clock, event publication, participant read client và PaymentProvider interface cần thiết.
 5. Data adapters hiện thực ports, chịu trách nhiệm SQL/transaction, broker, auth verification plumbing và SePay normalization.
 6. Bootstrap là nơi wiring DI/config; domain không đọc `.env`.
-7. `packages/contracts` chứa kiểu/schema wire, không chia sẻ aggregate/ORM entity; `packages/technical` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật dùng chung. Các lớp application và domain thuộc module của từng service.
+7. `contracts` chứa kiểu/schema wire, không chia sẻ aggregate/ORM entity; `apps/<service>/src/platform` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật thuộc service đó; runtime không dùng package hạ tầng chung. Các lớp application và domain thuộc module của từng service.
 
 ### 5.2. Module theo service
 
 | Service | Module nghiệp vụ | Adapter chính |
 | --- | --- | --- |
-| Identity | Accounts, Authentication, RefreshSessions, ServiceClients | Password hash, JWT/signing keys, identity repositories |
-| Inventory | Catalog, Pricing, Quotes, Reservations, Expiry | PostgreSQL reservation transactions, message handlers |
-| Booking | BookingLifecycle, SagaCoordinator, RecoveryWorkflows, Operations | Inventory/Payment read clients, outbox/inbox, saga repositories |
-| Payment | Attempts, Receipts/Allocation, Reconciliation, Refunds, Review | SePayTransferAdapter, test adapter, provider-ID mapping |
-| Gateway | Routing, RequestPolicies, ErrorPassThrough | HTTP proxy, correlation logging |
+| Identity | Auth, ServiceAuth, Database | Password hash, JWT/signing keys, identity repositories |
+| Inventory | Catalog, Quotes, Reservations, InternalApi, Database | PostgreSQL reservation transactions, message handlers |
+| Booking | Bookings, Workflow, Sagas, Participants, Database | Inventory/Payment read clients, outbox/inbox, saga repositories |
+| Payment | Attempts, Webhooks, Operations, Providers, Database | SePayTransferAdapter, test adapter, provider-ID mapping |
+| Gateway | Routing | HTTP proxy, correlation logging |
 
 Không tạo các class/pattern rỗng chỉ để đủ tên học phần. Các module có thể là thư mục trong một app, không phải mỗi module là một service.
 
@@ -323,7 +317,7 @@ Local một server/broker không HA. Trong test hai Inventory instances dùng c�
 | Reusability / composability | Năng lực quote/reserve/receive/refund có ranh giới, Booking phối hợp |
 | Statelessness | HTTP instance không giữ state nghiệp vụ trong RAM; DB vẫn lưu reservation/Saga/ledger |
 | Discoverability | Service DNS và catalog contract trong repo; không thêm registry vô cớ |
-| DDD / Clean | Bounded context, aggregate invariants, entrypoints/core/data |
+| DDD / Clean | Bounded context, aggregate invariants, feature modules và domain/adapters |
 | Tactics correctness/recovery | DB constraint, serialize, Outbox/Inbox, idempotency, reconciliation |
 | Arc42 / C4 / ADR | SRS goals/constraints, các view ở tài liệu này, rationale ở ADR, evidence ở acceptance |
 
@@ -341,7 +335,7 @@ Backend có bootstrap, migration và Compose cho dev/test. [Hướng dẫn chạ
 | 2. Constraints | SRS 2/11/12 và stack |
 | 3. Context and scope | C4 L1 mục 2, actors/ownership trong SRS |
 | 4. Solution strategy | Quyết định chính và ADR-001–004 |
-| 5. Building blocks | C4 L2, module boundaries, entrypoints/core/data; bổ sung component view theo code thực |
+| 5. Building blocks | C4 L2, feature module boundaries; bổ sung component view theo code thực |
 | 6. Runtime view | Sequence success/refund ở đây, decline ở SRS; bổ sung restart/unknown bằng evidence |
 | 7. Deployment view | Mục 10; sau code thêm port/network/volume diagram theo Compose thực |
 | 8. Cross-cutting concepts | Auth, idempotency, contracts, Outbox/Inbox, money/date, observability |

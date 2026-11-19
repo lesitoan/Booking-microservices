@@ -6,7 +6,7 @@ Trọng tâm kỹ thuật là **không cấp trùng phòng theo khoảng ngày**
 
 ## Trạng thái repository
 
-- **Backend:** Gateway và bốn service nghiệp vụ có thể chạy cùng PostgreSQL và RabbitMQ bằng Compose. Hệ thống đã thử thanh toán và hoàn tiền qua SePay Test Mode. Cách chạy và kết quả kiểm thử nằm trong [hướng dẫn phát triển](docs/DEVELOPMENT.md) và [báo cáo API](docs/API_ACCEPTANCE_REPORT.md).
+- **Backend:** Gateway và bốn service nghiệp vụ có thể chạy cùng PostgreSQL và RabbitMQ bằng Compose. Mỗi service có dependency, lockfile, Dockerfile, module và migration riêng; chỉ một Compose ghép hệ thống. Hệ thống đã thử thanh toán và hoàn tiền qua SePay Test Mode. Cách chạy và kết quả kiểm thử nằm trong [hướng dẫn phát triển](docs/DEVELOPMENT.md) và [báo cáo API](docs/API_ACCEPTANCE_REPORT.md).
 - **Giao diện:** `apps/web` chứa khung React cho phần triển khai giao diện.
 - **Công cụ thử SePay:** `tools/sepay-spike` chứa spike độc lập và cấu hình cục bộ được Git bỏ qua.
 
@@ -31,7 +31,7 @@ Mỗi booking gồm một phòng, lưu trú liên tục 1–30 đêm. Không h�
 | Payment — NestJS | Hướng dẫn chuyển khoản, khoản thu, webhook, đối soát và hoàn tiền |
 | Web — React/TypeScript | Giao diện Customer và Admin |
 
-Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho command/result và REST cho truy vấn. Backend tổ chức theo `entrypoints/core/data`, tách nghiệp vụ khỏi adapter kỹ thuật. Không có provider simulator thường trực hoặc database mô phỏng thứ năm.
+Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho command/result và REST cho truy vấn. Mỗi backend tổ chức theo feature module NestJS, với controller, application service, repository và adapter kỹ thuật trong phạm vi service. Không có provider simulator thường trực hoặc database mô phỏng thứ năm.
 
 ## Đọc tài liệu
 
@@ -42,7 +42,7 @@ Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho 
 | [Kiến trúc](docs/architecture/ARCHITECTURE.md) | C4, dữ liệu theo service, transaction, Saga và deployment |
 | [HTTP API](docs/contracts/HTTP_API.md) / [Messages](docs/contracts/MESSAGES.md) | Hợp đồng giao tiếp, quyền, lỗi, idempotency và versioning |
 | [Nghiệm thu](docs/requirements/ACCEPTANCE.md) và [báo cáo API](docs/API_ACCEPTANCE_REPORT.md) | Kịch bản, kết quả chạy và số đo |
-| [OpenAPI](packages/contracts/openapi/openapi.json) | Schema request/response để thử route và tích hợp frontend |
+| [OpenAPI](contracts/openapi/openapi.json) | Schema request/response để thử route và tích hợp frontend |
 | [ADR](docs/adr/README.md) | Lý do lựa chọn kiến trúc và đánh đổi |
 | Kết quả SePay (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git) | Bằng chứng thử nghiệm provider theo tài khoản và môi trường |
 
@@ -52,8 +52,8 @@ Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho 
 
 ```text
 apps/                     # API Gateway, Identity, Inventory, Booking, Payment, Web
-packages/contracts/       # Hợp đồng HTTP, OpenAPI và schema message
-packages/technical/       # Tiện ích kỹ thuật dùng chung
+contracts/                # Spec HTTP/OpenAPI và wire v1, không là runtime dependency
+apps/*/src/platform/      # Hạ tầng riêng của từng service
 infra/                    # Cấu hình Docker, PostgreSQL, RabbitMQ
 tests/                   # Kiểm thử tích hợp, concurrency, fault và load
 tools/sepay-spike/        # Công cụ kiểm chứng SePay độc lập đã có mã
