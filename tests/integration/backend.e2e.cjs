@@ -13,6 +13,8 @@ async function request(method, path, { body, token, cookie, headers = {} } = {})
   const response = await fetch(base + path, {
     method,
     headers: {
+      // Docker helpers block the client event loop; avoid reusing sockets closed while it is blocked.
+      Connection: 'close',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
@@ -283,6 +285,8 @@ test('Booking protects a date interval while allowing adjacent dates and another
   await request('POST', api + '/auth/register', { body: { email, displayName: 'Other customer', password } });
   const other = await request('POST', api + '/auth/login', { body: { email, password } });
   assert.equal((await request('GET', api + '/bookings/' + winner.bookingId, { token: other.body.data.accessToken })).status, 404);
+  assert.equal((await request('GET', api + '/bookings/' + winner.bookingId, { token: admin })).status, 200);
+  assert.equal((await request('GET', api + '/bookings', { token: admin })).status, 403);
 
   const list = await request('GET', api + '/bookings?state=AWAITING_PAYMENT', { token: customer });
   assert.equal(list.status, 200);
