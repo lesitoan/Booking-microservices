@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { SqlSession } from '../../../../packages/technical/database';
-import type { Message } from '../../../../packages/contracts/events/messages';
-import { enqueue } from '../../../../packages/technical/messaging';
-import type { Booking, Saga } from './bookings';
+import type { SqlSession } from '../../platform/database';
+import type { Message } from '../../contracts/events/messages';
+import { enqueue } from '../../platform/messaging';
+import type { Booking, Saga } from './bookings.repository';
 
 type RefundResult = Message<'RefundSucceeded' | 'RefundPending' | 'RefundRequiresAttention'>;
 type Recovery = { id: string; receipt_id: string; amount: string; compensation_key: string; state: string };

@@ -4,11 +4,12 @@ import {
   type OnApplicationBootstrap,
   type BeforeApplicationShutdown,
 } from '@nestjs/common';
-import type { Database } from '../../../../packages/technical/database';
-import { DATABASE } from '../../../../packages/technical/database';
-import { startMessaging } from '../../../../packages/technical/messaging';
-import { startMetrics } from '../../../../packages/technical/metrics';
-import { Bookings } from '../data/bookings';
+import type { Database } from '../../platform/database';
+import { DATABASE } from '../../platform/database';
+import { startMessaging } from '../../platform/messaging';
+import { startMetrics } from '../../platform/metrics';
+import { BookingWorkflowService } from '../workflow/booking-workflow.service';
+
 
 @Injectable()
 export class BookingRuntime implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -16,7 +17,7 @@ export class BookingRuntime implements OnApplicationBootstrap, BeforeApplication
   private stopMetrics?: () => Promise<void>;
   constructor(
     @Inject(DATABASE) private readonly pool: Database,
-    private readonly bookings: Bookings,
+    private readonly bookings: BookingWorkflowService,
   ) {}
   onApplicationBootstrap(): void {
     this.broker = startMessaging('booking', this.pool, (db, message) =>

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { instant, stayDate, uuid } from '../../../../packages/contracts/http';
-import { env, serviceUrl } from '../../../../packages/technical/config';
-import { ApiError } from '../../../../packages/technical/http';
-import type { QuoteSnapshot } from '../core/booking';
+import { instant, stayDate, uuid } from '../../contracts/http';
+import { env, serviceUrl } from '../../platform/config';
+import { ApiError } from '../../platform/http';
+import type { QuoteSnapshot } from '../../domain/booking';
 
 const tokenReply = z.object({ data: z.object({ accessToken: z.string().min(1) }) });
 const amount = z.string().regex(/^[1-9][0-9]{0,13}$/);

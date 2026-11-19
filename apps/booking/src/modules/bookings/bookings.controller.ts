@@ -1,19 +1,19 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { bookingSearch, cancellation, createBooking } from '../../../../packages/contracts/booking';
-import { uuid } from '../../../../packages/contracts/http';
-import { emptyBody } from '../../../../packages/contracts/identity';
-import type { Actor } from '../../../../packages/technical/auth';
-import { sendIdempotent, type MutationContext } from '../../../../packages/technical/idempotency';
+import { bookingSearch, cancellation, createBooking } from '../../contracts/booking';
+import { uuid } from '../../contracts/http';
+import { emptyBody } from '../../contracts/identity';
+import type { Actor } from '../../platform/auth';
+import { sendIdempotent, type MutationContext } from '../../platform/idempotency';
 import {
   ContractPipe,
   CurrentActor,
   Mutation,
   Page,
   UserAccess,
-} from '../../../../packages/technical/nest-http';
-import { BookingsService } from '../application/bookings.service';
+} from '../../platform/nest-http';
+import { BookingsService } from './bookings.service';
 
 @Controller('api/v1/bookings')
 @UserAccess('CUSTOMER')

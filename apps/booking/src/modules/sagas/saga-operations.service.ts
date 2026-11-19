@@ -1,18 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import type { adminRecover, adminSagaSearch } from '../../../../packages/contracts/booking';
-import { transaction } from '../../../../packages/technical/db';
-import { ApiError } from '../../../../packages/technical/http';
-import { idempotent, type MutationContext } from '../../../../packages/technical/idempotency';
-import { Bookings, readBooking, readSaga, save, step } from '../data/bookings';
-import { SagaRepository } from '../data/sagas';
+import type { adminRecover, adminSagaSearch } from '../../contracts/booking';
+import { transaction } from '../../platform/db';
+import { ApiError } from '../../platform/http';
+import { idempotent, type MutationContext } from '../../platform/idempotency';
+import { BookingWorkflowService } from '../workflow/booking-workflow.service';
+import { readBooking, readSaga, save, step } from '../workflow/bookings.repository';
+import { SagaRepository } from './sagas.repository';
 
 const missing = () => new ApiError(404, 'NOT_FOUND', 'Saga not found.');
 
 @Injectable()
 export class SagaOperationsService {
   constructor(
-    private readonly bookings: Bookings,
+    private readonly bookings: BookingWorkflowService,
     private readonly sagas: SagaRepository,
   ) {}
   list(query: z.infer<typeof adminSagaSearch>) {

@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Database } from '../../../../packages/technical/database';
+import type { Database } from '../../platform/database';
 import type { z } from 'zod';
-import type { adminSagaSearch } from '../../../../packages/contracts/booking';
-import { DATABASE } from '../../../../packages/technical/database';
-import { ApiError } from '../../../../packages/technical/http';
+import type { adminSagaSearch } from '../../contracts/booking';
+import { DATABASE } from '../../platform/database';
+import { ApiError } from '../../platform/http';
 
 const sagaFields =
   's.id AS "sagaId",s.booking_id AS "bookingId",s.state,s.step_deadline AS deadline,' +

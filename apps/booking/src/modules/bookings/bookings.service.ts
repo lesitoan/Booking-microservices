@@ -4,15 +4,16 @@ import type {
   bookingSearch,
   cancellation,
   createBooking,
-} from '../../../../packages/contracts/booking';
-import { transaction } from '../../../../packages/technical/db';
-import { idempotent, type MutationContext } from '../../../../packages/technical/idempotency';
-import { delayBookingResponse } from '../../../../packages/technical/faults';
-import { Bookings } from '../data/bookings';
+} from '../../contracts/booking';
+import { transaction } from '../../platform/db';
+import { idempotent, type MutationContext } from '../../platform/idempotency';
+import { delayBookingResponse } from '../../platform/faults';
+import { BookingWorkflowService } from '../workflow/booking-workflow.service';
+
 
 @Injectable()
 export class BookingsService {
-  constructor(private readonly bookings: Bookings) {}
+  constructor(private readonly bookings: BookingWorkflowService) {}
 
   async create(input: z.infer<typeof createBooking>, context: MutationContext) {
     const result = await transaction(this.bookings.pool, (db) =>

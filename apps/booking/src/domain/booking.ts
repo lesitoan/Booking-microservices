@@ -1,4 +1,4 @@
-import type { BookingState } from '../../../../packages/contracts/booking';
+import type { BookingState } from '../contracts/booking';
 
 export type SagaState =
   'WAIT_HOLD' | 'WAIT_CUSTOMER_PAYMENT' | 'WAIT_PAYMENT' | 'WAIT_CONFIRM' |
