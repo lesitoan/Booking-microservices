@@ -11,10 +11,9 @@ x-runtime: &runtime
     timeout: 4s
     retries: 15
     start_period: 15s
-x-application-env: &application-env
-  APP_PROFILE: ${APP_PROFILE:-dev}
+x-container-network: &container-network
   PORT: 3000
-  JWT_ISSUER: ${JWT_ISSUER:-booking-identity}
+  HTTP_BIND_HOST: 0.0.0.0
   IDENTITY_URL: http://edge:8081
   NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
 x-ca: &ca
@@ -71,7 +70,6 @@ services:
     restart: "no"
     command: [node, dist/cli/migrate.js]
     environment:
-      APP_PROFILE: ${APP_PROFILE:-dev}
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
     env_file: ${IDENTITY_MIGRATION_ENV_FILE:-./apps/identity/.env.migration}
   identity:
@@ -82,9 +80,7 @@ services:
       identity-migrate: { condition: service_completed_successfully }
     env_file: ${IDENTITY_ENV_FILE:-./apps/identity/.env.dev}
     environment:
-      <<: *application-env
-      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
-      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
+      <<: *container-network
 
   inventory-migrate:
     <<: *ca
@@ -93,7 +89,6 @@ services:
     restart: "no"
     command: [node, dist/cli/migrate.js]
     environment:
-      APP_PROFILE: ${APP_PROFILE:-dev}
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
     env_file: ${INVENTORY_MIGRATION_ENV_FILE:-./apps/inventory/.env.migration}
   inventory:
@@ -104,7 +99,7 @@ services:
       inventory-migrate: { condition: service_completed_successfully }
     env_file: ${INVENTORY_ENV_FILE:-./apps/inventory/.env.dev}
     environment:
-      <<: *application-env
+      <<: *container-network
 
   booking-migrate:
     <<: *ca
@@ -113,7 +108,6 @@ services:
     restart: "no"
     command: [node, dist/cli/migrate.js]
     environment:
-      APP_PROFILE: ${APP_PROFILE:-dev}
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
     env_file: ${BOOKING_MIGRATION_ENV_FILE:-./apps/booking/.env.migration}
   booking:
@@ -124,8 +118,7 @@ services:
       booking-migrate: { condition: service_completed_successfully }
     env_file: ${BOOKING_ENV_FILE:-./apps/booking/.env.dev}
     environment:
-      <<: *application-env
-      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
+      <<: *container-network
       INVENTORY_URL: http://edge:8082
       PAYMENT_URL: http://edge:8084
 
@@ -136,7 +129,6 @@ services:
     restart: "no"
     command: [node, dist/cli/migrate.js]
     environment:
-      APP_PROFILE: ${APP_PROFILE:-dev}
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
     env_file: ${PAYMENT_MIGRATION_ENV_FILE:-./apps/payment/.env.migration}
   payment:
@@ -147,16 +139,15 @@ services:
       payment-migrate: { condition: service_completed_successfully }
     env_file: ${PAYMENT_ENV_FILE:-./apps/payment/.env.dev}
     environment:
-      <<: *application-env
+      <<: *container-network
 
   gateway:
-    <<: *runtime
+    <<: [*runtime, *ca]
     image: booking-api-gateway:${GATEWAY_IMAGE_TAG:-local}
     build: { context: ./apps/api-gateway }
     env_file: ${GATEWAY_ENV_FILE:-./apps/api-gateway/.env.dev}
     environment:
-      <<: *application-env
-      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
+      <<: *container-network
       INVENTORY_URL: http://edge:8082
       BOOKING_URL: http://edge:8083
       PAYMENT_URL: http://edge:8084

@@ -10,10 +10,10 @@ Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư m�
 npm ci
 npm run build
 npm test
-node --env-file=.env.dev dist/main.js
+npm run dev
 ```
 
-Build image: `docker build -t booking-api-gateway:local .`. Image chỉ chứa dependency production, mã biên dịch và migration của service này. Health endpoints: `/health/live`, `/health/ready`. Cổng theo `PORT`, ví dụ cấu hình mẫu là 3000.
+Build image: `docker build -t booking-api-gateway:local .`. Image chỉ chứa dependency production, mã biên dịch và migration của service này. Health endpoints: `/health/live`, `/health/ready`. Cổng theo `PORT` trong `.env.dev`; mỗi service có cổng local riêng. Docker Compose ánh xạ mạng container về cổng 3000.
 
 ## Source
 
@@ -22,3 +22,7 @@ Build image: `docker build -t booking-api-gateway:local .`. Image chỉ chứa d
 - `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
 - `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
 - `test`: kiểm tra ranh giới source.
+
+## Cấu hình độc lập
+
+`.env.example` là mẫu đầy đủ cho `.env.dev`; hai file có cùng danh sách biến. Service tự đọc `.env.dev` bằng `npm run dev`, không đọc env của Gateway hoặc thư mục root. `NODE_EXTRA_CA_CERTS` là đường dẫn CA riêng nếu cần TLS; dùng đường dẫn tuyệt đối để chạy độc lập.

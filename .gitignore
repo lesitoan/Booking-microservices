@@ -30,3 +30,7 @@ Thumbs.db
 
 # Generated service-local Prisma clients
 apps/*/src/generated/
+
+# Service-owned environment templates
+!apps/*/.env.example
+!apps/*/.env.migration.example

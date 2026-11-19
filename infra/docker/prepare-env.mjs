@@ -1,140 +1,143 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { parseEnv } from 'node:util';
-import { composeEnvFiles, databases, devEnvGroups, envGroups, formatEnv, readEnvFiles, workers } from '../env-files.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { composeEnvFiles, databases, infrastructureKeys, readOptionalEnv, serviceTemplate, services, topologyKeys, workers, writeEnv } from '../env-files.mjs';
 import { definitions } from '../rabbitmq/definitions.mjs';
 
-const requestedMode = process.argv[2] ?? 'dev';
-const mode = requestedMode === 'remote' ? 'dev' : requestedMode;
+const requested = process.argv[2] ?? 'dev';
+const mode = requested === 'remote' ? 'dev' : requested;
 if (!['dev', 'test', 'benchmark'].includes(mode)) throw Error('Use dev, test, or benchmark.');
 const dev = mode === 'dev';
 const directory = 'config/' + mode;
-const previousMode = dev ? 'remote' : mode;
-const previousProfile = ['config/', 'config/legacy/'].map(prefix => prefix + previousMode)
-  .find(path => existsSync(join(path, '.env')));
-const legacyPath = ['', 'config/legacy/'].map(prefix => prefix + '.env.booking-' + previousMode).find(existsSync);
-const profile = dev ? 'dev' : 'test';
-const groups = dev ? devEnvGroups : envGroups(mode);
-const existingDevFile = dev && Object.keys(groups).find(existsSync);
-if (existingDevFile) throw Error(existingDevFile + ' already exists. Edit the dev files directly.');
-const legacyAccountKeys = new Set(['DEMO_ADMIN_EMAIL', 'DEMO_ADMIN_PASSWORD', 'DEMO_CUSTOMER_EMAIL', 'DEMO_CUSTOMER_PASSWORD']);
+const oldMode = dev ? 'remote' : mode;
+const legacyProfile = ['config/', 'config/legacy/'].map(prefix => prefix + oldMode).find(path => existsSync(join(path, '.env')));
+const legacyFile = ['', 'config/legacy/'].map(prefix => prefix + '.env.booking-' + oldMode).find(existsSync);
+const runtimePath = name => dev ? join('apps', name, '.env.dev') : join(directory, '.env.' + name);
+const migrationPath = name => dev ? join('apps', name, '.env.migration') : join(directory, '.env.migrate-' + name);
+const priorApplications = Object.fromEntries(services.map(name => [name, readOptionalEnv(runtimePath(name))]));
+for (const name of services) {
+  const allowed = new Set(Object.keys(serviceTemplate(name)));
+  if (databases.includes(name)) allowed.add(name.toUpperCase() + '_MIGRATION_URL');
+  if (name === 'api-gateway') for (const key of [...topologyKeys, 'DEV_ENV_ROOT']) allowed.add(key);
+  for (const key of Object.keys(priorApplications[name])) {
+    if (!allowed.has(key)) throw Error(key + ' does not belong in ' + name + ' environment');
+  }
+}
+const existingTopology = readOptionalEnv(join(directory, '.env'));
+const legacy = {
+  ...(legacyFile ? readOptionalEnv(legacyFile) : {}),
+  ...(legacyProfile ? readOptionalEnv(join(legacyProfile, '.env')) : {}),
+  ...(dev ? priorApplications['api-gateway'] : {}),
+  ...existingTopology,
+};
+if (legacyProfile) {
+  for (const name of services) Object.assign(legacy, readOptionalEnv(join(legacyProfile, '.env.' + name)));
+}
+const anyExisting = legacyFile || legacyProfile || Object.keys(existingTopology).length || Object.values(priorApplications).some(values => Object.keys(values).length);
 
-function generate() {
-  const config = new Map();
+function freshCredentials() {
   const secret = () => randomBytes(32).toString('hex');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  config.set('APP_PROFILE', profile);
-  config.set('COMPOSE_PROFILES', dev ? '' : 'local');
-  config.set('COMPOSE_PROJECT_NAME', 'booking-' + (dev ? 'remote' : mode));
-  config.set('GATEWAY_STANDARD_RATE', mode === 'benchmark' ? 'true' : 'false');
-  config.set('GATEWAY_PORT', mode === 'benchmark' ? '18081' : mode === 'test' ? '18080' : '8080');
-  config.set('CORS_ORIGINS', 'http://localhost:5173,http://localhost:' + config.get('GATEWAY_PORT'));
-  config.set('IDENTITY_SIGNING_KEY_B64', Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64'));
-  config.set('JWT_ISSUER', 'booking-identity');
-  config.set('BOOKING_SERVICE_SECRET', secret());
-  config.set('PAYMENT_ADAPTER', profile === 'test' ? 'test' : 'disabled');
-  if (profile === 'test') config.set('TEST_WEBHOOK_KEY', secret());
-
-  if (dev) {
-    config.set('REMOTE_CA_FILE', '');
-  } else {
-    config.set('POSTGRES_PASSWORD', secret());
-    config.set('RABBITMQ_ADMIN_PASSWORD', secret());
+  const values = {
+    IDENTITY_SIGNING_KEY_B64: Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64'),
+    BOOKING_SERVICE_SECRET: secret(),
+  };
+  if (!dev) {
+    values.POSTGRES_PASSWORD = secret();
+    values.RABBITMQ_ADMIN_PASSWORD = secret();
+    values.TEST_WEBHOOK_KEY = secret();
   }
-
-  for (const service of databases) {
-    const name = service.toUpperCase();
-    if (dev) {
-      config.set(name + '_DATABASE_URL', '');
-      config.set(name + '_MIGRATION_URL', '');
-      if (workers.includes(service)) config.set(name + '_BROKER_URL', '');
-      continue;
-    }
-    const dbPassword = secret();
-    const migrationPassword = secret();
-    config.set(name + '_DB_PASSWORD', dbPassword);
-    config.set(name + '_MIGRATION_PASSWORD', migrationPassword);
-    config.set(name + '_DATABASE_URL', 'postgres://' + service + '_app:' + dbPassword + '@postgres:5432/' + service + '_db');
-    config.set(name + '_MIGRATION_URL', 'postgres://' + service + '_migration:' + migrationPassword + '@postgres:5432/' + service + '_db');
-    if (workers.includes(service)) {
+  for (const name of databases) {
+    const prefix = name.toUpperCase();
+    values[prefix + '_DATABASE_URL'] = '';
+    values[prefix + '_MIGRATION_URL'] = '';
+    if (workers.includes(name)) values[prefix + '_BROKER_URL'] = '';
+    if (dev) continue;
+    const dbPassword = secret(), migrationPassword = secret();
+    values[prefix + '_DB_PASSWORD'] = dbPassword;
+    values[prefix + '_MIGRATION_PASSWORD'] = migrationPassword;
+    values[prefix + '_DATABASE_URL'] = 'postgres://' + name + '_app:' + dbPassword + '@postgres:5432/' + name + '_db';
+    values[prefix + '_MIGRATION_URL'] = 'postgres://' + name + '_migration:' + migrationPassword + '@postgres:5432/' + name + '_db';
+    if (workers.includes(name)) {
       const brokerPassword = secret();
-      config.set(name + '_BROKER_PASSWORD', brokerPassword);
-      config.set(name + '_BROKER_URL', 'amqp://' + service + ':' + brokerPassword + '@rabbitmq:5672/booking');
+      values[prefix + '_BROKER_PASSWORD'] = brokerPassword;
+      values[prefix + '_BROKER_URL'] = 'amqp://' + name + ':' + brokerPassword + '@rabbitmq:5672/booking';
     }
   }
-  return config;
+  return values;
 }
 
-const previous = previousProfile ? readEnvFiles(envGroups(previousMode), previousProfile, legacyAccountKeys) :
-  legacyPath ? parseEnv(readFileSync(legacyPath, 'utf8')) : undefined;
-const config = previous ? new Map(Object.entries(previous).filter(([key]) => !legacyAccountKeys.has(key))) : generate();
-config.delete('MIGRATE_ENV_FILE');
-if (!dev && !config.has('RABBITMQ_HOSTNAME')) config.set('RABBITMQ_HOSTNAME', process.env.RABBITMQ_HOSTNAME ?? 'rabbitmq');
-config.set('COMPOSE_PROFILES', dev ? '' : 'local');
-if (dev) {
-  config.delete('SERVICE_ENV_DIR');
-  config.set('DEV_ENV_ROOT', '.');
-} else {
-  config.set('SERVICE_ENV_DIR', './' + directory);
-  for (const [key, file] of Object.entries(composeEnvFiles)) config.set(key, './' + directory + '/' + file);
-}
-if (!config.has('GATEWAY_STANDARD_RATE')) config.set('GATEWAY_STANDARD_RATE', 'false');
-const knownKeys = new Set(Object.values(groups).flat());
-for (const key of config.keys()) {
-  if (key !== 'RABBITMQ_DEFINITIONS_FILE' && !knownKeys.has(key)) throw Error('No configuration file for ' + key + '.');
-}
-const files = Object.entries(groups).map(([name, keys]) => {
-  const entries = keys.filter(key => config.has(key) || key.startsWith('SEPAY_'))
-    .map(key => [key, config.get(key) ?? '']);
-  return [name, formatEnv(entries)];
+const common = { ...(anyExisting ? {} : freshCredentials()), ...legacy };
+const gatewayPort = existingTopology.GATEWAY_PORT ?? legacy.GATEWAY_PORT ?? (mode === 'benchmark' ? '18081' : mode === 'test' ? '18080' : '8080');
+const topology = Object.fromEntries(topologyKeys.filter(key => common[key] !== undefined).map(key => [key, common[key]]));
+Object.assign(topology, {
+  COMPOSE_PROFILES: dev ? '' : 'local',
+  COMPOSE_PROJECT_NAME: common.COMPOSE_PROJECT_NAME ?? 'booking-' + (dev ? 'remote' : mode),
+  GATEWAY_PORT: gatewayPort,
 });
-if (dev) {
-  const created = [];
-  try {
-    for (const [path, content] of files) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, content, { mode: 0o600, flag: 'wx' });
-      created.push(path);
-    }
-  } catch (error) {
-    for (const path of created) unlinkSync(path);
-    throw error;
-  }
-  console.log('Dev environment is in apps/*/.env.dev and infra/postgres/.env.dev.');
-} else if (previousProfile === directory) {
-  const updated = files.filter(([name]) => name === '.env' || name === '.env.identity' || !existsSync(join(directory, name)));
-  const staging = mkdtempSync(join(directory, '.env-staging-'));
-  try {
-    for (const [name, content] of updated) {
-      writeFileSync(join(staging, name), content, { mode: 0o600, flag: 'wx' });
-    }
-    for (const [name] of updated) renameSync(join(staging, name), join(directory, name));
-  } finally {
-    for (const name of readdirSync(staging)) unlinkSync(join(staging, name));
-    rmdirSync(staging);
-  }
-  console.log('Ready to use ' + directory + '.');
-} else {
-  const legacyBrokerPath = config.get('RABBITMQ_DEFINITIONS_FILE');
-  const brokerFile = previousProfile ? readFileSync(join(previousProfile, 'rabbitmq-definitions.json')) :
-    legacyPath ? readFileSync(legacyBrokerPath && existsSync(legacyBrokerPath) ? legacyBrokerPath :
-      join(dirname(legacyPath), basename(legacyBrokerPath || legacyPath + '-rabbitmq.json'))) :
-      JSON.stringify(definitions(config)) + '\n';
-  files.push(['rabbitmq-definitions.json', brokerFile]);
-
-  mkdirSync('config', { mode: 0o700, recursive: true });
-  const staging = mkdtempSync(join('config', '.env-staging-'));
-  try {
-    for (const [name, content] of files) {
-      writeFileSync(join(staging, name), content, { mode: name.endsWith('.json') ? 0o644 : 0o600, flag: 'wx' });
-    }
-    renameSync(staging, directory);
-  } finally {
-    if (existsSync(staging)) {
-      for (const name of readdirSync(staging)) unlinkSync(join(staging, name));
-      rmdirSync(staging);
-    }
-  }
-  console.log((previous ? 'Migrated existing credentials to ' : 'Created ') + directory + '.');
+if (!dev) {
+  topology.SERVICE_ENV_DIR = './' + directory;
+  topology.RABBITMQ_HOSTNAME = common.RABBITMQ_HOSTNAME ?? process.env.RABBITMQ_HOSTNAME ?? 'rabbitmq';
+  // APP_PROFILE here guards destructive test drivers; it is never injected into services.
+  topology.APP_PROFILE = 'test';
+  topology.TEST_GATEWAY_URL = common.TEST_GATEWAY_URL ?? 'http://localhost:' + gatewayPort;
+  if (common.RUN_PAYMENT_BENCHMARK !== undefined) topology.RUN_PAYMENT_BENCHMARK = common.RUN_PAYMENT_BENCHMARK;
+  for (const [key, file] of Object.entries(composeEnvFiles)) topology[key] = './' + directory + '/' + file;
 }
+
+const select = (template, source) => Object.fromEntries(Object.entries(template).map(([key, value]) => [key, source[key] ?? value]));
+const legacyMigrations = dev ? readOptionalEnv('infra/postgres/.env.dev') : readOptionalEnv(join(directory, '.env.migrate'));
+const sharedSecret = priorApplications.identity.BOOKING_SERVICE_SECRET ?? common.BOOKING_SERVICE_SECRET;
+const runtimeFiles = {}, migrationFiles = {};
+for (const name of services) {
+  const template = serviceTemplate(name);
+  const source = { ...common, BOOKING_SERVICE_SECRET: sharedSecret, ...priorApplications[name] };
+  const runtime = select(template, source);
+  // Each file retains its own profile/port/endpoints after the one-time upgrade.
+  runtime.APP_PROFILE = priorApplications[name].APP_PROFILE ?? (dev ? 'dev' : 'test');
+  runtime.PORT = priorApplications[name].PORT ?? (dev ? template.PORT : '3000');
+  runtime.HTTP_BIND_HOST = priorApplications[name].HTTP_BIND_HOST ?? (dev ? '127.0.0.1' : '0.0.0.0');
+  if ('CORS_ORIGINS' in template) runtime.CORS_ORIGINS = priorApplications[name].CORS_ORIGINS ?? common.CORS_ORIGINS ?? 'http://localhost:5173,http://localhost:' + gatewayPort;
+  if (name === 'api-gateway') {
+    runtime.PORT = priorApplications[name].PORT ?? (dev ? gatewayPort : '3000');
+    runtime.GATEWAY_STANDARD_RATE = priorApplications[name].GATEWAY_STANDARD_RATE ?? common.GATEWAY_STANDARD_RATE ?? String(mode === 'benchmark');
+  }
+  if (name === 'payment') runtime.PAYMENT_ADAPTER = priorApplications[name].PAYMENT_ADAPTER ?? common.PAYMENT_ADAPTER ?? (dev ? 'disabled' : 'test');
+  for (const dependency of databases) {
+    const key = dependency.toUpperCase() + '_URL';
+    if (key in template) runtime[key] = priorApplications[name][key] ?? (dev ? template[key] : 'http://edge:' + template[key].split(':').pop());
+  }
+  if (priorApplications[name].NODE_EXTRA_CA_CERTS === undefined && common.REMOTE_CA_FILE) {
+    runtime.NODE_EXTRA_CA_CERTS = dev ? resolve(common.REMOTE_CA_FILE).replaceAll('\\', '/') : '/etc/booking/remote-ca.pem';
+  }
+  runtimeFiles[name] = runtime;
+  if (databases.includes(name)) {
+    const previousMigration = readOptionalEnv(migrationPath(name));
+    const migration = select(serviceTemplate(name, true), { ...common, ...legacyMigrations, ...priorApplications[name], ...previousMigration });
+    if (previousMigration.NODE_EXTRA_CA_CERTS === undefined) migration.NODE_EXTRA_CA_CERTS = runtime.NODE_EXTRA_CA_CERTS;
+    migrationFiles[name] = migration;
+  }
+}
+
+// Verify legacy shared values have a service-owned destination before writing.
+if (sharedSecret && (!runtimeFiles.identity.BOOKING_SERVICE_SECRET || !runtimeFiles.booking.BOOKING_SERVICE_SECRET)) throw Error('Service authentication configuration is incomplete');
+for (const name of services) writeEnv(runtimePath(name), runtimeFiles[name]);
+for (const name of databases) writeEnv(migrationPath(name), migrationFiles[name]);
+writeEnv(join(directory, '.env'), topology);
+if (!dev) {
+  const infrastructure = {};
+  for (const [file, keys] of Object.entries(infrastructureKeys)) {
+    const values = { ...common, ...readOptionalEnv(join(directory, file)) };
+    const selected = Object.fromEntries(keys.filter(key => values[key] !== undefined).map(key => [key, values[key]]));
+    Object.assign(infrastructure, selected);
+    writeEnv(join(directory, file), selected);
+  }
+  const brokerFile = join(directory, 'rabbitmq-definitions.json');
+  if (!existsSync(brokerFile)) {
+    const previous = legacyProfile && join(legacyProfile, 'rabbitmq-definitions.json');
+    const oldBroker = legacyFile && (common.RABBITMQ_DEFINITIONS_FILE ?? legacyFile + '-rabbitmq.json');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(brokerFile, previous && existsSync(previous) ? readFileSync(previous) : oldBroker && existsSync(oldBroker) ? readFileSync(oldBroker) : JSON.stringify(definitions(new Map(Object.entries(infrastructure)))) + '\n');
+  }
+}
+console.log('Prepared independent service env files and Compose topology for ' + mode + '; existing credentials preserved.');

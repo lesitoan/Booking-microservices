@@ -13,7 +13,8 @@
     "dev": "node --env-file=.env.dev dist/main.js",
     "test": "node --test test/*.test.cjs",
     "migrate": "node dist/cli/migrate.js",
-    "db:generate": "prisma generate --schema prisma/schema.prisma"
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "migrate:dev": "node --env-file=.env.migration dist/cli/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",
