@@ -8,7 +8,9 @@ Ngày cập nhật: 20/11/2026. Trạng thái: bản kế hoạch chờ người
 - Quản lý state: Redux, triển khai bằng Redux Toolkit và React Redux.
 - Gọi API, cache và polling: RTK Query, thành phần có sẵn trong Redux Toolkit.
 - Giao diện: Tailwind CSS + shadcn/ui; áp dụng skill UI/UX đã cài tại `apps/web/.agents/skills/ui-ux`.
-- Phong cách theo người dùng chọn: khách sạn hiện đại, tông sáng, ảnh phòng lớn, màu trung tính; Admin gọn, ưu tiên thao tác và bảng dữ liệu.
+- Phong cách theo người dùng chọn: khách sạn hiện đại, tông sáng, ảnh phòng lớn, **xanh dương là màu chủ đạo**; Admin gọn, ưu tiên thao tác và bảng dữ liệu.
+- UI primitives như Button, Input, DatePicker, Select, Dialog và các form field phải được cấu hình dùng chung cho toàn FE; Customer và Admin dùng cùng một bộ.
+- Màn hình nhiều vùng UI phải chia thành component theo trách nhiệm. Logic điều phối nằm trong custom hook; state dùng Context, Redux, RTK Query hoặc form theo phạm vi phù hợp, tránh dồn nhiều useState/useEffect và xử lý nghiệp vụ vào component.
 - Chưa triển khai kiểm thử FE trong giai đoạn này. Không cài bộ test, không tạo thư mục unit/E2E và không thêm mốc viết test FE.
 - Chỉ triển khai sau khi người dùng duyệt kế hoạch. Việc tạo tài liệu này không phải phê duyệt triển khai.
 
@@ -63,7 +65,7 @@ Các phiên bản cụ thể sẽ được đối chiếu tương thích khi boo
 - Các khối dùng Redux, form, event handler, trình duyệt hoặc polling là Client Components.
 - P0 ưu tiên RTK Query ở client cho dữ liệu nghiệp vụ thay đổi thường xuyên, đặc biệt session, availability, booking, payment và Admin. Không duy trì hai cache độc lập cho cùng dữ liệu bằng cả Next server fetch và RTK Query.
 - Nội dung public có thể bổ sung render dữ liệu phía server khi có nhu cầu cụ thể; không đưa token hoặc dữ liệu tài khoản vào cache dùng chung.
-- `page.tsx` và `layout.tsx` chủ yếu ghép giao diện; xử lý theo tính năng nằm trong `features`.
+- `page.tsx` và `layout.tsx` giữ routing/layout và chuyển dữ liệu đầu vào cho screen. Screen ghép các vùng UI; xử lý theo tính năng nằm trong `features`, logic điều phối nhiều feature nằm trong hook của screen.
 
 ### Store
 
@@ -82,6 +84,32 @@ Các phiên bản cụ thể sẽ được đối chiếu tương thích khi boo
 - Khi mutation thành công, invalidate đúng nhóm dữ liệu liên quan. Không tự cập nhật lạc quan các trạng thái tài chính hoặc xác nhận đặt phòng.
 - Cache được reset khi logout hoặc đổi tài khoản; query của màn được bảo vệ chỉ chạy sau khi xác định session hợp lệ.
 
+### Chọn nơi quản lý state và logic
+
+| Loại dữ liệu hoặc logic | Nơi quản lý | Quy tắc |
+| --- | --- | --- |
+| Dữ liệu từ API | RTK Query | Dùng query/mutation và cache có sẵn; không tạo useState/useEffect để chép lại response |
+| Session và state dùng xuyên nhiều route | Redux Toolkit slice + selector | Chỉ giữ dữ liệu thực sự dùng chung; không đưa mọi trạng thái mở/đóng vào global store |
+| Bộ lọc, phân trang, khoảng ngày có thể chia sẻ | URL search params | URL là nguồn dữ liệu chính; hook chuẩn hóa và cập nhật URL |
+| Giá trị, lỗi, dirty/submitting của form | React Hook Form + FormProvider/useFormContext | Không tạo một useState cho từng trường; tích hợp qua form field dùng chung |
+| Điều phối query, mutation, countdown, retry, xử lý UI của một màn | Custom hook của screen/feature | Trả view model và handler có tên rõ; component chủ yếu render |
+| State/actions dùng sâu trong một cây component | Context có provider theo screen/feature | Dùng khi truyền props nhiều tầng; provider đặt gần nơi dùng, hook truy cập có kiểu dữ liệu rõ |
+| Nhiều state cục bộ liên quan và chuyển cùng nhau | useReducer trong custom hook | Biểu diễn các trạng thái hợp lệ, tránh nhiều boolean tạo tổ hợp mâu thuẫn |
+| State nhỏ, độc lập, chỉ dùng trong một component | useState | Ví dụ hiện mật khẩu hoặc mở một popover; giữ tại component sở hữu |
+
+Custom hook tái sử dụng logic; mỗi lần gọi hook vẫn có state riêng. Khi nhiều component cần cùng một state, dùng provider/Context hoặc Redux thay vì gọi lại hook stateful ở từng component.
+
+Quy tắc viết component:
+
+1. Một component có một trách nhiệm chính. Tách theo vùng chức năng như bộ lọc, danh sách, chi tiết giá, QR, trạng thái tài chính và thanh hành động.
+2. Component hiển thị nhận dữ liệu/handler qua props hoặc context được giới hạn phạm vi; không tự chứa cả fetch, refresh token, mutation, timer và xử lý lỗi cho toàn màn.
+3. Screen gọi hook điều phối một lần rồi ghép các component con. Không nhân nhiều timer hoặc request điều phối vì mỗi vùng tự gọi lại cùng hook stateful.
+4. Giá trị suy ra từ query/props/state được tính trực tiếp hoặc bằng selector; chỉ dùng useMemo khi có lý do về chi phí tính toán/độ ổn định tham chiếu. Không giữ state trùng và đồng bộ bằng useEffect.
+5. useEffect dành cho đồng bộ với hệ thống bên ngoài; timer/event/subscription có vòng đời và cleanup trong hook phù hợp. Data fetching thông thường dùng RTK Query.
+6. Context không thay toàn bộ Redux hoặc RTK Query. Không chép cùng một dữ liệu vào Context và store; chia context theo trách nhiệm để giới hạn vùng render lại.
+7. Không chuyển một component quá lớn thành một custom hook quá lớn. Hook điều phối kết hợp các hook nhỏ có mục đích rõ; tách khi bắt đầu làm nhiều việc không liên quan.
+8. Không đặt giới hạn máy móc về số useState hoặc số dòng. Tiêu chí là một nguồn state, trách nhiệm rõ và component dễ đọc; không tách mỗi thẻ HTML thành một component chỉ để giảm số dòng.
+
 ## 5. Cấu trúc thư mục dự kiến
 
 ```text
@@ -96,6 +124,7 @@ apps/web/
 ├── src/
 │   ├── app/
 │   │   ├── layout.tsx
+│   │   ├── providers.tsx
 │   │   ├── loading.tsx
 │   │   ├── error.tsx
 │   │   ├── not-found.tsx
@@ -128,6 +157,13 @@ apps/web/
 │   │   └── api/
 │   │       ├── base-api.ts
 │   │       └── base-query.ts
+│   ├── screens/                    # Ghép UI và điều phối từng màn
+│   │   ├── room-search/
+│   │   ├── room-detail/
+│   │   ├── booking-detail/
+│   │   ├── booking-history/
+│   │   ├── admin-catalog/
+│   │   └── admin-operations/
 │   ├── features/
 │   │   ├── auth/
 │   │   ├── catalog/
@@ -136,12 +172,17 @@ apps/web/
 │   │   ├── admin-catalog/
 │   │   └── admin-operations/
 │   ├── components/
-│   │   ├── ui/
+│   │   ├── ui/                     # UI primitives cấu hình dùng chung
+│   │   ├── form/                   # Field bindings dùng cùng React Hook Form
 │   │   ├── layouts/
 │   │   └── feedback/
-│   ├── hooks/
+│   ├── hooks/                      # Hook dùng chung, không gắn nghiệp vụ một màn
+│   ├── styles/
+│   │   └── tokens.css
 │   ├── lib/
 │   │   ├── config/
+│   │   │   ├── ui.ts
+│   │   │   └── date.ts
 │   │   ├── format/
 │   │   └── idempotency/
 │   └── types/
@@ -172,7 +213,27 @@ features/bookings/
 └── index.ts
 ```
 
-Route ghép feature; component trình bày dữ liệu; API/hook điều phối thao tác. Chỉ tạo slice nếu feature có state chia sẻ thực sự. `components/ui` chứa UI primitives; không đặt nghiệp vụ booking/payment ở đó. Shared hooks/lib không import ngược các màn hoặc feature. Không gom toàn bộ API vào một file lớn, không tạo lớp repository/use-case chỉ để đủ tầng ở FE.
+Một screen ghép nhiều vùng UI có thể được tổ chức như sau:
+
+```text
+screens/booking-detail/
+├── booking-detail-screen.tsx
+├── components/
+│   ├── booking-header.tsx
+│   ├── stay-summary.tsx
+│   ├── price-breakdown.tsx
+│   ├── booking-actions.tsx
+│   ├── payment-section.tsx
+│   └── financial-status-section.tsx
+├── hooks/
+│   └── use-booking-detail-screen.ts
+└── context/
+    └── booking-detail-context.tsx   # Chỉ tạo khi cần chia sẻ state/actions trong cây
+```
+
+Luồng phụ thuộc: route → screen → feature → API/store và component dùng chung. Screen có thể kết hợp các feature qua public exports; feature không import ngược screen hoặc route. Các hook/query/API theo nghiệp vụ nằm trong feature; hook của screen điều phối chúng. Context ở screen chỉ chứa trạng thái/actions thuộc màn đó, không sao chép booking/payment đã có trong RTK Query.
+
+Chỉ tạo slice nếu feature có state chia sẻ thực sự. `components/ui` và `components/form` không chứa nghiệp vụ booking/payment; shared hooks/lib không import ngược các màn hoặc feature. Không gom toàn bộ API vào một file lớn, không tạo lớp repository/use-case chỉ để đủ tầng ở FE.
 
 ## 6. API contract và tính độc lập
 
@@ -239,21 +300,51 @@ Skill được áp dụng cho brief, bố cục, token, component và các trạ
 
 - Customer: danh sách phòng và chi tiết có ảnh lớn, bộ lọc ngày/số khách dễ thấy; thông tin giá, số đêm, sức chứa và hành động đặt phòng rõ ràng.
 - Admin: hướng Clean, điều hướng dễ đọc, bảng dữ liệu làm trọng tâm, thao tác có nhãn cụ thể.
-- Một bộ token dùng chung cho màu trung tính, font có tiếng Việt, spacing, radius, input, button, badge và dialog.
-- Tông sáng; nút chính gần đen; màu trạng thái có ý nghĩa và luôn đi kèm nhãn chữ.
+- Một bộ token dùng chung cho màu xanh dương chủ đạo, nền/chữ trung tính, font có tiếng Việt, spacing, radius, input, button, badge và dialog.
+- Tông sáng; primary blue dự kiến `#2563eb`, nút chính chữ trắng, vùng nhấn dùng sắc xanh nhạt. Màu trạng thái có ý nghĩa và luôn đi kèm nhãn chữ; không tô mọi trạng thái thành xanh dương.
+- Màu khai báo tập trung bằng semantic token như `--primary`, `--primary-hover`, `--primary-light`, `--ring`, `--background`, `--surface`, `--border`, `--success`, `--warning`, `--danger`. Không hard-code từng sắc xanh ở mỗi màn.
 - Lịch reservation thể hiện phòng theo hàng, ngày theo cột, khoảng đặt theo số đêm; lấy dữ liệu từ API theo từng phòng/range, giới hạn số phòng hiển thị và số request đồng thời.
 - Có loading, rỗng, lỗi, mất quyền, hết hạn và trạng thái chưa rõ kết quả; thông báo theo hành động người dùng, không bắt Customer hiểu Saga/broker.
 - Responsive cho điện thoại và desktop; nhãn trường, thao tác bàn phím, focus và tương phản được đưa vào yêu cầu thiết kế.
 - Trước khi code UI: chốt brief và trình 2–3 phương án wireframe cho các màn đại diện; dựng theo phương án người dùng chọn. Thiết kế dùng dữ liệu phù hợp nghiệp vụ, không thêm Google login hoặc quên mật khẩu khi API hiện tại chưa hỗ trợ.
 
+### Bộ UI dùng chung cho toàn FE
+
+Các primitive được cấu hình một lần trong `src/components/ui`. shadcn/ui là nền tảng để tùy chỉnh và sở hữu component của dự án. Mọi screen/feature import từ bộ này thay vì tự viết lại nút, ô nhập hay datepicker với style riêng.
+
+| Nhóm component | Cấu hình và hành vi dùng chung |
+| --- | --- |
+| Button/IconButton | Variant, size, icon, loading, disabled, nhãn và cách thể hiện hành động nguy hiểm |
+| Input/Textarea | Chiều cao, padding, border, focus, disabled, read-only và trạng thái invalid |
+| Select/Checkbox/RadioGroup/Switch | Style control, cách chọn, trạng thái disabled, focus và nhãn truy cập |
+| DatePicker/DateRangePicker | Tiếng Việt, cách hiển thị ngày, ngày bắt đầu tuần, bộ điều hướng, trạng thái chọn khoảng ngày và ràng buộc nhận qua props |
+| FormField/TextField/SelectField/DateRangeField | Label, dấu bắt buộc, mô tả, lỗi, aria và binding với React Hook Form |
+| Dialog/Sheet/ConfirmDialog | Kích thước theo variant, vị trí nút, close behavior, pending/error và câu xác nhận thao tác |
+| Table/Pagination | Cỡ hàng, trạng thái chọn/hover, vùng cuộn, loading/empty và controls phân trang |
+| Badge/Card/Tooltip/Toast | Vai trò màu, typography, khoảng cách, hình dạng và cách thông báo nhất quán |
+| EmptyState/ErrorState/LoadingState | Khuôn trạng thái rỗng/lỗi/đang tải và hành động tiếp theo |
+
+Nguồn cấu hình:
+
+- `styles/tokens.css`: màu và token thị giác; `app/globals.css` chỉ nhập token và thiết lập style nền/Tailwind.
+- `lib/config/ui.ts`: các mặc định UI cần chia sẻ ở mức TypeScript, không khai báo lại bảng màu CSS.
+- `lib/config/date.ts`: locale/ngày bắt đầu tuần/quy ước date-only và múi giờ hiển thị.
+- Component primitive định nghĩa các variant/size và nhận prop có kiểu rõ. Màn hình dùng variant đã có; không tự ghi đè chiều cao, radius, focus và màu primary bằng class tùy ý.
+- Component form dùng chung nối primitive với React Hook Form. Form tạo/sửa cùng một loại resource dùng cùng schema/form component, truyền dữ liệu ban đầu và handler tương ứng.
+- Ánh xạ nhãn, ý nghĩa và màu của từng trạng thái nghiệp vụ nằm tại feature sở hữu, được dùng nhất quán giữa list/detail/dialog. Badge primitive chỉ nhận semantic variant.
+
+DatePicker/DateRangePicker là controlled component: nhận value/onChange và min/max/disabled theo props. Component dùng chung không hard-code giới hạn lưu trú hay tự gọi API; feature truyền ràng buộc theo hợp đồng. Giá trị domain là chuỗi ngày YYYY-MM-DD; chuyển đổi sang kiểu của thư viện lịch nằm trong adapter dùng chung.
+
+Chỉ tạo wrapper khi có quy ước chung cần tập trung. Không bọc component qua nhiều tầng không có chức năng. Thay đổi token hoặc primitive phải áp dụng đồng nhất cho cả Customer và Admin.
+
 ## 10. Thứ tự triển khai
 
 | Mốc | Công việc | Kết quả bàn giao |
 | --- | --- | --- |
-| 1 | Duyệt kế hoạch, brief và phương án wireframe | Bố cục Customer/Admin và token thị giác được thống nhất |
-| 2 | Bootstrap Next.js, Redux Toolkit, RTK Query, shadcn và API types | FE cài/build riêng, layout nền và provider có cấu trúc rõ |
+| 1 | Duyệt kế hoạch, brief, wireframe và hợp đồng UI dùng chung | Bố cục Customer/Admin, tone xanh dương và quy ước primitive được thống nhất |
+| 2 | Bootstrap Next.js/Redux, dựng bộ UI dùng chung, form bindings và API types | Token xanh dương, Button/Input/DatePicker và các primitive cần thiết dùng thống nhất trước khi ráp màn |
 | 3 | Session và tài khoản | Đăng ký/login/logout, khôi phục phiên, phân vai và quay lại luồng đặt phòng |
-| 4 | Danh mục Customer | Tìm phòng, chi tiết, ảnh và báo giá theo API |
+| 4 | Danh mục Customer, chia screen thành các vùng component và hook | Tìm phòng, chi tiết, ảnh và báo giá theo API; không dồn logic vào một component |
 | 5 | Booking/payment/history | Giữ phòng, QR, polling, hủy hợp lệ, trạng thái refund và lịch sử |
 | 6 | Admin danh mục | Hồ sơ cơ sở, room, pricing và calendar theo API hiện có |
 | 7 | Admin operations | Saga/timeline, review, reconcile, refund và recovery có lý do |
@@ -285,6 +376,9 @@ Docker dùng build nhiều stage và Next.js standalone output, chạy bằng No
 - Không dùng UI để tự xác nhận thanh toán hay bỏ qua quyền của backend.
 - Session, cookie, retry cùng key, version conflict và polling được xử lý theo hợp đồng đã có.
 - FE build độc lập; không phụ thuộc source hoặc dependency của backend/root.
+- Customer/Admin dùng cùng bộ UI cấu hình tập trung; thay primary token cập nhật toàn bộ tone xanh dương, không có Button/Input/DatePicker tự dựng lệch chuẩn tại từng màn.
+- Màn hình nhiều vùng UI được tách component theo trách nhiệm; logic nằm ở hook/API/store phù hợp. Không có state API bị sao chép sang useState/Context hoặc một component điều phối mọi việc.
+- Context chỉ chia sẻ state/actions trong phạm vi cần thiết; Redux, RTK Query, form và URL có nguồn dữ liệu rõ, không đồng bộ nhiều bản sao.
 - Tài liệu ghi rõ cách cấu hình, cập nhật snapshot API, chạy local và Docker.
 - Khi triển khai xong, người dùng xem và nghiệm thu các luồng thực tế; chưa coi tài liệu này là bằng chứng FE đã hoàn thành hoặc đã kiểm thử.
 
