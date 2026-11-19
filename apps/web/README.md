@@ -12,7 +12,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Mở http://localhost:3001. Trang /design-system xem Button, Input, Select, DateRangePicker, Dialog và trạng thái API thật. Đây là mốc nền tảng; chưa có luồng đặt phòng hoặc Admin hoàn chỉnh.
+Mở http://localhost:3001. Desktop hiển thị 4 thẻ phòng/hàng, tablet 2 và điện thoại 1. Dữ liệu seed chỉ có 2 phòng và chưa có URL ảnh nên hiển thị placeholder rõ nhãn. Trang /design-system xem Button, Input, Select, DateRangePicker, Dialog và trạng thái API thật. Customer đã có tìm phòng, chi tiết, đăng ký/đăng nhập, báo giá, giữ/hủy phòng, lịch sử và UI thanh toán nối API. Admin chưa triển khai trong mốc này.
 
 API_GATEWAY_URL là địa chỉ Gateway phía Next server, mặc định http://127.0.0.1:18080. Để NEXT_PUBLIC_API_ORIGIN trống khi dùng proxy cùng origin /api/v1; trình duyệt không cần biết cổng backend. Identity và Gateway local phải cho phép CORS_ORIGINS chứa http://localhost:3001 và http://127.0.0.1:3001 để refresh/logout kiểm tra Origin. Không đưa secret backend vào biến NEXT_PUBLIC_.
 

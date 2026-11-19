@@ -1,6 +1,6 @@
 # Kế hoạch triển khai frontend
 
-Ngày cập nhật: 20/11/2026. Trạng thái: người dùng đã duyệt và cho triển khai. Đã bootstrap FE, bộ UI chung và lớp dữ liệu; đang chọn wireframe trước các màn nghiệp vụ.
+Ngày cập nhật: 20/11/2026. Trạng thái: người dùng đã duyệt và cho triển khai. Đã bootstrap FE, bộ UI chung và lớp dữ liệu; đã dựng mốc Customer theo bố cục A, 4 thẻ phòng/hàng trên desktop. Admin và Docker FE còn ở giai đoạn tiếp theo.
 
 ## 1. Các quyết định đã chốt
 
@@ -305,7 +305,7 @@ Skill được áp dụng cho brief, bố cục, token, component và các trạ
 - Màu khai báo tập trung bằng semantic token như `--primary`, `--primary-hover`, `--primary-light`, `--ring`, `--background`, `--surface`, `--border`, `--success`, `--warning`, `--danger`. Không hard-code từng sắc xanh ở mỗi màn.
 - Lịch reservation thể hiện phòng theo hàng, ngày theo cột, khoảng đặt theo số đêm; lấy dữ liệu từ API theo từng phòng/range, giới hạn số phòng hiển thị và số request đồng thời.
 - Có loading, rỗng, lỗi, mất quyền, hết hạn và trạng thái chưa rõ kết quả; thông báo theo hành động người dùng, không bắt Customer hiểu Saga/broker.
-- Responsive cho điện thoại và desktop; nhãn trường, thao tác bàn phím, focus và tương phản được đưa vào yêu cầu thiết kế.
+- Danh sách phòng: 4 thẻ/hàng desktop, 2 trên tablet, 1 trên điện thoại theo lựa chọn của người dùng. Responsive cho điện thoại và desktop; nhãn trường, thao tác bàn phím, focus và tương phản được đưa vào yêu cầu thiết kế.
 - Trước khi code UI: chốt brief và trình 2–3 phương án wireframe cho các màn đại diện; dựng theo phương án người dùng chọn. Thiết kế dùng dữ liệu phù hợp nghiệp vụ, không thêm Google login hoặc quên mật khẩu khi API hiện tại chưa hỗ trợ.
 
 ### Bộ UI dùng chung cho toàn FE

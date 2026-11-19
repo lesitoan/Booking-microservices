@@ -1,4 +1,16 @@
 const messages: Record<string, string> = {
+  INVALID_STAY:
+    "Ngày nhận từ hôm nay đến 365 ngày tới; mỗi kỳ lưu trú từ 1 đến 30 đêm.",
+  VALIDATION_ERROR:
+    "Thông tin gửi chưa hợp lệ. Vui lòng kiểm tra các trường và thử lại.",
+  PROPERTY_NOT_ACCEPTING_BOOKINGS: "Cơ sở đang tạm ngừng nhận đặt phòng mới.",
+  ROOM_INACTIVE: "Phòng này hiện không nhận đặt mới.",
+  CAPACITY_EXCEEDED: "Số khách vượt sức chứa của phòng.",
+  NOT_FOUND: "Không tìm thấy dữ liệu hoặc bạn không có quyền xem.",
+  UNAUTHORIZED: "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
+  IDEMPOTENCY_CONFLICT:
+    "Yêu cầu này đã được ghi nhận với nội dung khác. Hãy tải lại dữ liệu.",
+
   INVALID_CREDENTIALS: "Email hoặc mật khẩu chưa chính xác.",
   EMAIL_ALREADY_EXISTS: "Email này đã được đăng ký.",
   ROOM_UNAVAILABLE:
