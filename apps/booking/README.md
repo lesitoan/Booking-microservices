@@ -25,7 +25,7 @@ Build image: `docker build -t booking-booking:local .`. Image chỉ chứa depen
 
 ## Database
 
-Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chép `.env.migration.example` thành `.env.migration`, điền migration URL và chạy `npm run migrate:dev`. Runtime không cần tài khoản migration. State, inbox và outbox dùng cùng local transaction.
+Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `BOOKING_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox dùng cùng local transaction.
 
 ## Cấu hình độc lập
 

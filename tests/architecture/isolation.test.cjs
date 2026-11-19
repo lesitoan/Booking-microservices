@@ -17,3 +17,16 @@ test('system has one Compose file and each application uses its own image and co
   for (const service of services) { assert.ok(compose.includes('context: ./apps/' + service)); assert.ok(compose.includes('image: booking-' + service + ':')); }
   assert.ok(!compose.includes('booking-backend:'));
 });
+
+test('runtime and migration jobs use the same service env and database URL',()=>{
+  const compose=fs.readFileSync('compose.yaml','utf8');
+  for(const service of ['identity','inventory','booking','payment']){
+    const prefix=service.toUpperCase();
+    assert.equal(compose.includes(prefix+'_MIGRATION_ENV_FILE'),false);
+    assert.equal((compose.match(new RegExp(prefix+'_ENV_FILE','g'))||[]).length,2);
+    const pkg=JSON.parse(fs.readFileSync('apps/'+service+'/package.json','utf8'));
+    assert.equal(pkg.scripts['migrate:dev'],'node scripts/run-dev.mjs migrate');
+    assert.equal(fs.existsSync('apps/'+service+'/.env.migration.example'),false);
+    assert.equal(fs.readFileSync('apps/'+service+'/src/platform/db.ts','utf8').includes('_MIGRATION_URL'),false);
+  }
+});

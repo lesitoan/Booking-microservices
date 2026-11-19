@@ -10,7 +10,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
-    "dev": "node --env-file=.env.dev dist/main.js",
+    "dev": "node scripts/run-dev.mjs start",
     "test": "node --test test/*.test.cjs"
   },
   "dependencies": {

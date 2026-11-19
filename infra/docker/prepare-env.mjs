@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { composeEnvFiles, databases, infrastructureKeys, readOptionalEnv, serviceTemplate, services, topologyKeys, workers, writeEnv } from '../env-files.mjs';
 import { definitions } from '../rabbitmq/definitions.mjs';
@@ -50,14 +50,12 @@ function freshCredentials() {
   for (const name of databases) {
     const prefix = name.toUpperCase();
     values[prefix + '_DATABASE_URL'] = '';
-    values[prefix + '_MIGRATION_URL'] = '';
     if (workers.includes(name)) values[prefix + '_BROKER_URL'] = '';
     if (dev) continue;
-    const dbPassword = secret(), migrationPassword = secret();
+    const dbPassword = secret();
     values[prefix + '_DB_PASSWORD'] = dbPassword;
-    values[prefix + '_MIGRATION_PASSWORD'] = migrationPassword;
+    values[prefix + '_DB_USER'] = name + '_app';
     values[prefix + '_DATABASE_URL'] = 'postgres://' + name + '_app:' + dbPassword + '@postgres:5432/' + name + '_db';
-    values[prefix + '_MIGRATION_URL'] = 'postgres://' + name + '_migration:' + migrationPassword + '@postgres:5432/' + name + '_db';
     if (workers.includes(name)) {
       const brokerPassword = secret();
       values[prefix + '_BROKER_PASSWORD'] = brokerPassword;
@@ -88,7 +86,7 @@ if (!dev) {
 const select = (template, source) => Object.fromEntries(Object.entries(template).map(([key, value]) => [key, source[key] ?? value]));
 const legacyMigrations = dev ? readOptionalEnv('infra/postgres/.env.dev') : readOptionalEnv(join(directory, '.env.migrate'));
 const sharedSecret = priorApplications.identity.BOOKING_SERVICE_SECRET ?? common.BOOKING_SERVICE_SECRET;
-const runtimeFiles = {}, migrationFiles = {};
+const runtimeFiles = {};
 for (const name of services) {
   const template = serviceTemplate(name);
   const source = { ...common, BOOKING_SERVICE_SECRET: sharedSecret, ...priorApplications[name] };
@@ -110,24 +108,45 @@ for (const name of services) {
   if (priorApplications[name].NODE_EXTRA_CA_CERTS === undefined && common.REMOTE_CA_FILE) {
     runtime.NODE_EXTRA_CA_CERTS = dev ? resolve(common.REMOTE_CA_FILE).replaceAll('\\', '/') : '/etc/booking/remote-ca.pem';
   }
-  runtimeFiles[name] = runtime;
   if (databases.includes(name)) {
+    const prefix = name.toUpperCase();
     const previousMigration = readOptionalEnv(migrationPath(name));
-    const migration = select(serviceTemplate(name, true), { ...common, ...legacyMigrations, ...priorApplications[name], ...previousMigration });
-    if (previousMigration.NODE_EXTRA_CA_CERTS === undefined) migration.NODE_EXTRA_CA_CERTS = runtime.NODE_EXTRA_CA_CERTS;
-    migrationFiles[name] = migration;
+    const migrationUrl = previousMigration[prefix + '_MIGRATION_URL'] ?? priorApplications[name][prefix + '_MIGRATION_URL'] ?? legacyMigrations[prefix + '_MIGRATION_URL'] ?? (!runtime[prefix + '_DATABASE_URL'] ? common[prefix + '_MIGRATION_URL'] : undefined);
+    if (migrationUrl) {
+      if (runtime[prefix + '_DATABASE_URL']) {
+        const current = new URL(runtime[prefix + '_DATABASE_URL']);
+        const owner = new URL(migrationUrl);
+        if (current.hostname !== owner.hostname || (current.port || '5432') !== (owner.port || '5432') || current.pathname !== owner.pathname) {
+          throw Error('Cannot merge different database targets for ' + name);
+        }
+      }
+      // Keep the existing schema owner's account so no remote privilege changes are required.
+      runtime[prefix + '_DATABASE_URL'] = migrationUrl;
+      if (previousMigration.NODE_EXTRA_CA_CERTS) runtime.NODE_EXTRA_CA_CERTS = previousMigration.NODE_EXTRA_CA_CERTS;
+    }
   }
+  runtimeFiles[name] = runtime;
 }
 
 // Verify legacy shared values have a service-owned destination before writing.
 if (sharedSecret && (!runtimeFiles.identity.BOOKING_SERVICE_SECRET || !runtimeFiles.booking.BOOKING_SERVICE_SECRET)) throw Error('Service authentication configuration is incomplete');
 for (const name of services) writeEnv(runtimePath(name), runtimeFiles[name]);
-for (const name of databases) writeEnv(migrationPath(name), migrationFiles[name]);
 writeEnv(join(directory, '.env'), topology);
+// Optional container CA config needs an existing file even when no custom CA is used.
+const emptyCa = 'config/empty-ca.crt';
+if (!existsSync(emptyCa)) writeFileSync(emptyCa, '', { mode: 0o644, flag: 'wx' });
 if (!dev) {
   const infrastructure = {};
   for (const [file, keys] of Object.entries(infrastructureKeys)) {
     const values = { ...common, ...readOptionalEnv(join(directory, file)) };
+    if (file === '.env.postgres') {
+      for (const name of databases) {
+        const prefix = name.toUpperCase();
+        const connection = new URL(runtimeFiles[name][prefix + '_DATABASE_URL']);
+        values[prefix + '_DB_USER'] = decodeURIComponent(connection.username);
+        values[prefix + '_DB_PASSWORD'] = decodeURIComponent(connection.password);
+      }
+    }
     const selected = Object.fromEntries(keys.filter(key => values[key] !== undefined).map(key => [key, values[key]]));
     Object.assign(infrastructure, selected);
     writeEnv(join(directory, file), selected);
@@ -140,4 +159,8 @@ if (!dev) {
     writeFileSync(brokerFile, previous && existsSync(previous) ? readFileSync(previous) : oldBroker && existsSync(oldBroker) ? readFileSync(oldBroker) : JSON.stringify(definitions(new Map(Object.entries(infrastructure)))) + '\n');
   }
 }
-console.log('Prepared independent service env files and Compose topology for ' + mode + '; existing credentials preserved.');
+// Delete obsolete env files only after the chosen URL is safely written in the service file.
+for (const name of databases) if (existsSync(migrationPath(name))) unlinkSync(migrationPath(name));
+const oldCombined = dev ? 'infra/postgres/.env.dev' : join(directory, '.env.migrate');
+if (existsSync(oldCombined)) unlinkSync(oldCombined);
+console.log('Prepared one database account/URL per service for ' + mode + '; migrations use the same service env.');

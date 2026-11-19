@@ -5,5 +5,3 @@ src/generated/
 .env.*
 !.env.example
 *.log
-
-!.env.migration.example

@@ -8,9 +8,9 @@ const systemKeys = new Set([
   'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV',
 ]);
 
-export function loadServiceEnvironment(name, { directory = '.', migration = false, system = process.env } = {}) {
-  const file = migration ? '.env.migration' : '.env.dev';
-  const values = validateServiceEnvironment(name, parseEnv(readFileSync(join(directory, 'apps', name, file), 'utf8')), migration);
+export function loadServiceEnvironment(name, { directory = '.', system = process.env } = {}) {
+  const file = '.env.dev';
+  const values = validateServiceEnvironment(name, parseEnv(readFileSync(join(directory, 'apps', name, file), 'utf8')));
   const environment = Object.fromEntries(Object.entries(system).filter(([key]) => systemKeys.has(key.toUpperCase())));
   for (const [key, value] of Object.entries(values)) {
     // Match node --env-file: an explicitly exported variable wins over the file.
@@ -19,10 +19,17 @@ export function loadServiceEnvironment(name, { directory = '.', migration = fals
   return environment;
 }
 
+export function loadMigrationEnvironment(name, options = {}) {
+  if (!databases.includes(name)) throw Error('Unknown database service');
+  const runtime = loadServiceEnvironment(name, options);
+  return Object.fromEntries(Object.entries(runtime).filter(([key]) =>
+    systemKeys.has(key.toUpperCase()) || [name.toUpperCase() + '_DATABASE_URL', 'NODE_EXTRA_CA_CERTS'].includes(key)));
+}
+
 export function loadRemoteEnvironment(options = {}) {
   return {
     applications: Object.fromEntries(services.map(name => [name, loadServiceEnvironment(name, options)])),
-    migrations: Object.fromEntries(databases.map(name => [name, loadServiceEnvironment(name, { ...options, migration: true })])),
+    migrations: Object.fromEntries(databases.map(name => [name, loadMigrationEnvironment(name, options)])),
   };
 }
 

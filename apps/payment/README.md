@@ -25,7 +25,7 @@ Build image: `docker build -t booking-payment:local .`. Image chỉ chứa depen
 
 ## Database
 
-Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chép `.env.migration.example` thành `.env.migration`, điền migration URL và chạy `npm run migrate:dev`. Runtime không cần tài khoản migration. State, inbox và outbox dùng cùng local transaction.
+Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `PAYMENT_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox dùng cùng local transaction.
 
 Payment giữ raw webhook bytes, xác thực trước khi nhận; lưu verdict/deduplicate và receipt cùng transaction. Tiền VND là số nguyên, API trả chuỗi. Test adapter chỉ hoạt động trong profile `test`; kiểm thử hệ thống dùng dữ liệu giả lập, không gửi tiền thật.
 

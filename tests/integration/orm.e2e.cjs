@@ -66,3 +66,28 @@ for (const service of ['identity', 'payment']) {
     `);
   });
 }
+
+for (const service of ['identity', 'inventory', 'booking', 'payment']) {
+  test(service + ' uses its runtime database account for transactional schema changes', () => {
+    execute(service, `
+      const {poolFor}=require('./dist/platform/db');
+      (async()=>{
+        const pool=poolFor('${service}');
+        const client=await pool.connect();
+        const table='migration_probe_'+randomUUID().replaceAll('-','');
+        try {
+          const role=(await client.query('SELECT current_user AS name, rolsuper FROM pg_roles WHERE rolname=current_user')).rows[0];
+          assert.equal(role.rolsuper,false,'The application must not use a superuser');
+          assert.ok(Number((await client.query('SELECT count(*) FROM schema_migrations')).rows[0].count)>0);
+          await client.query('BEGIN');
+          await client.query('CREATE TABLE public."'+table+'" (id integer PRIMARY KEY)');
+          await client.query('ALTER TABLE public."'+table+'" ADD COLUMN note text');
+          await client.query('INSERT INTO public."'+table+'" VALUES (1,$1)',['same-account']);
+          assert.equal((await client.query('SELECT note FROM public."'+table+'"')).rows[0].note,'same-account');
+          await client.query('ROLLBACK');
+          assert.equal((await client.query('SELECT to_regclass($1) AS name',['public.'+table])).rows[0].name,null);
+        } finally {await client.query('ROLLBACK');client.release();await pool.end();}
+      })().catch(error=>{console.error(error.name,error.code || '',error.message);process.exitCode=1;});
+    `);
+  });
+}

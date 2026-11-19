@@ -10,10 +10,10 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
-    "dev": "node --env-file=.env.dev dist/main.js",
+    "dev": "node scripts/run-dev.mjs start",
     "test": "node --test test/*.test.cjs",
     "migrate": "node dist/cli/migrate.js",
-    "migrate:dev": "node --env-file=.env.migration dist/cli/migrate.js"
+    "migrate:dev": "node scripts/run-dev.mjs migrate"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",

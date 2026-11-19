@@ -25,7 +25,7 @@ Build image: `docker build -t booking-identity:local .`. Image chỉ chứa depe
 
 ## Database
 
-Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chép `.env.migration.example` thành `.env.migration`, điền migration URL và chạy `npm run migrate:dev`. Runtime không cần tài khoản migration. State, inbox và outbox dùng cùng local transaction.
+Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `IDENTITY_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox dùng cùng local transaction.
 
 ## Cấu hình độc lập
 

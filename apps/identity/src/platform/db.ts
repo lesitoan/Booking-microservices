@@ -2,8 +2,8 @@ import { Pool, type PoolClient } from 'pg';
 import type { Database, SqlSession } from './database';
 import { connectionUrl, type Service } from './config';
 
-export function poolFor(service: Service, migration = false): Pool {
-  const variable = service.toUpperCase() + (migration ? '_MIGRATION_URL' : '_DATABASE_URL');
+export function poolFor(service: Service): Pool {
+  const variable = service.toUpperCase() + '_DATABASE_URL';
   const pool = new Pool({
     connectionString: connectionUrl(variable, ['postgres:', 'postgresql:']),
     connectionTimeoutMillis: 2000,

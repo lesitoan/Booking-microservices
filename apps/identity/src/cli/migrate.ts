@@ -5,7 +5,7 @@ async function main(): Promise<void> {
   const service = 'identity';
   const directory = resolve('database/migrations');
   const files = (await readdir(directory)).filter((file) => /^\d{3}_.+\.sql$/.test(file)).sort();
-  const pool = poolFor(service, true);
+  const pool = poolFor(service);
   try {
     const deadline = Date.now() + 60000;
     for (;;) {
@@ -22,7 +22,6 @@ async function main(): Promise<void> {
       await client.query(
         'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz DEFAULT clock_timestamp())',
       );
-      await client.query('REVOKE ALL ON TABLE schema_migrations FROM identity_app');
       const { rows } = await client.query<{ name: string }>('SELECT name FROM schema_migrations');
       const applied = new Set(rows.map((row) => row.name));
       for (const file of files) {

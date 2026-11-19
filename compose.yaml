@@ -71,7 +71,7 @@ services:
     command: [node, dist/cli/migrate.js]
     environment:
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
-    env_file: ${IDENTITY_MIGRATION_ENV_FILE:-./apps/identity/.env.migration}
+    env_file: ${IDENTITY_ENV_FILE:-./apps/identity/.env.dev}
   identity:
     <<: [*runtime, *ca]
     image: booking-identity:${IDENTITY_IMAGE_TAG:-local}
@@ -90,7 +90,7 @@ services:
     command: [node, dist/cli/migrate.js]
     environment:
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
-    env_file: ${INVENTORY_MIGRATION_ENV_FILE:-./apps/inventory/.env.migration}
+    env_file: ${INVENTORY_ENV_FILE:-./apps/inventory/.env.dev}
   inventory:
     <<: [*runtime, *ca]
     image: booking-inventory:${INVENTORY_IMAGE_TAG:-local}
@@ -109,7 +109,7 @@ services:
     command: [node, dist/cli/migrate.js]
     environment:
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
-    env_file: ${BOOKING_MIGRATION_ENV_FILE:-./apps/booking/.env.migration}
+    env_file: ${BOOKING_ENV_FILE:-./apps/booking/.env.dev}
   booking:
     <<: [*runtime, *ca]
     image: booking-booking:${BOOKING_IMAGE_TAG:-local}
@@ -130,7 +130,7 @@ services:
     command: [node, dist/cli/migrate.js]
     environment:
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
-    env_file: ${PAYMENT_MIGRATION_ENV_FILE:-./apps/payment/.env.migration}
+    env_file: ${PAYMENT_ENV_FILE:-./apps/payment/.env.dev}
   payment:
     <<: [*runtime, *ca]
     image: booking-payment:${PAYMENT_IMAGE_TAG:-local}
@@ -156,4 +156,4 @@ volumes:
   rabbitmq-data:
 configs:
   remote_ca:
-    file: ${REMOTE_CA_FILE:-./infra/ca/empty.crt}
+    file: ${REMOTE_CA_FILE:-./config/empty-ca.crt}
