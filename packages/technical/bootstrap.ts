@@ -52,7 +52,7 @@ export async function run(
   const app = await NestFactory.create(BootstrapModule, new ExpressAdapter(server), {
     bodyParser: false, logger: ['error', 'warn'], abortOnError: false,
   });
-  await app.listen(port(name), '0.0.0.0');
+  await app.listen(port(name), process.env.HTTP_BIND_HOST ?? '0.0.0.0');
   Logger.log(name + ' listening on port ' + port(name), 'Bootstrap');
   const stop = async () => {
     try {

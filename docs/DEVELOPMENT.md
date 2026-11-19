@@ -32,6 +32,14 @@ Nếu server dùng CA riêng, điền `REMOTE_CA_FILE` trong `.env.booking-remot
 docker compose --env-file .env.booking-remote -f compose.remote.yaml -f compose.remote-tls.yaml up -d --build --wait
 ```
 
+### Chạy backend bằng Node.js
+
+```sh
+pnpm dev:remote
+```
+
+Lệnh build ứng dụng, chạy migration trên bốn database từ `.env.booking-remote`, rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. Cấu hình `REMOTE_CA_FILE` cũng áp dụng cho cách chạy này. Dùng Ctrl+C trong terminal đã khởi động để dừng cả nhóm tiến trình.
+
 ## Kiểm thử
 
 ```sh
