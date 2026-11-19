@@ -10,7 +10,7 @@ if (!root.startsWith(join(temporaryRoot, 'booking-standalone-'))) throw Error('U
 const source = resolve('apps', service), target = join(root, service);
 try {
   cpSync(source, target, { recursive: true, filter: entry => !/(?:^|[\\/])(?:node_modules|dist|generated|\.git)(?:[\\/]|$)/.test(entry) && !/(?:^|[\\/])\.env(?:$|\.(?!example$))/.test(entry) });
-  for (const args of [['ci', '--no-audit', '--no-fund'], ['run', 'build'], ['test']]) {
+  for (const args of [['ci', '--no-audit', '--no-fund'], ['run', 'build'], ['run', 'openapi'], ['test']]) {
     const result = runNpm(args, target);
     if (result.status !== 0) throw Error('Standalone ' + service + ' failed');
   }

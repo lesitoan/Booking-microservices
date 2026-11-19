@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
     "dev": "node scripts/run-dev.mjs start",
-    "test": "node --test test/*.test.cjs"
+    "test": "node --test test/*.test.cjs",
+    "openapi": "node scripts/generate-openapi.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",

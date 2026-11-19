@@ -16,7 +16,8 @@
     "create-admin": "node dist/cli/create-admin.js",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "migrate:dev": "node scripts/run-dev.mjs migrate",
-    "create-admin:dev": "node scripts/run-dev.mjs create-admin"
+    "create-admin:dev": "node scripts/run-dev.mjs create-admin",
+    "openapi": "node scripts/generate-openapi.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",

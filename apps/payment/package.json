@@ -14,7 +14,8 @@
     "test": "node --test test/*.test.cjs",
     "migrate": "node dist/cli/migrate.js",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
-    "migrate:dev": "node scripts/run-dev.mjs migrate"
+    "migrate:dev": "node scripts/run-dev.mjs migrate",
+    "openapi": "node scripts/generate-openapi.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",

@@ -10,8 +10,8 @@
     "install:services": "node tools/services.mjs install",
     "build": "node tools/services.mjs build",
     "typecheck": "node tools/services.mjs typecheck",
-    "test": "node tools/services.mjs test && node --test tests/contracts/contracts.test.cjs tests/contracts/wire-compatibility.test.cjs tests/contracts/remote-env.test.mjs tests/architecture/*.test.cjs",
-    "openapi": "tsc -p contracts/tsconfig.json && node dist/contracts/openapi/generate.js",
+    "test": "node tools/services.mjs test && node --test tests/contracts/contracts.test.cjs tests/contracts/openapi.test.cjs tests/contracts/wire-compatibility.test.cjs tests/contracts/remote-env.test.mjs tests/architecture/*.test.cjs",
+    "openapi": "node tools/openapi.mjs",
     "infra:env": "node infra/docker/prepare-env.mjs",
     "dev:remote": "node infra/run-remote.mjs",
     "identity:create-admin": "node infra/create-dev-admin.mjs",
@@ -20,9 +20,6 @@
     "test:scaling": "node --env-file=config/test/.env tests/scaling/replicas.cjs"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "jose": "6.2.17",
-    "typescript": "5.9.3",
-    "zod": "4.6.7"
+    "jose": "6.2.17"
   }
 }

@@ -57,7 +57,11 @@ const messages_1 = require("../../apps/inventory/dist/contracts/events/messages"
     strict_1.default.equal((0, messages_1.routeFor)(valid.type).key, 'inventory.HoldRoom.v1');
 });
 (0, node_test_1.test)('OpenAPI and Gateway agree about public operations and keep internal paths private', () => {
-    const doc = JSON.parse((0, node_fs_1.readFileSync)('contracts/openapi/openapi.json', 'utf8'));
+    const doc = { paths: {} };
+    for (const service of ['identity', 'inventory', 'booking', 'payment']) {
+        const owned = JSON.parse((0, node_fs_1.readFileSync)('apps/' + service + '/docs/openapi.json', 'utf8'));
+        for (const [path, operations] of Object.entries(owned.paths)) Object.assign(doc.paths[path] ??= {}, operations);
+    }
     const methods = new Set();
     const example = (0, node_crypto_1.randomUUID)();
     for (const [route, operations] of Object.entries(doc.paths)) {

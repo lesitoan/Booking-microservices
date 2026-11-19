@@ -30,3 +30,7 @@ Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migrati
 ## Cấu hình độc lập
 
 `.env.example` là mẫu đầy đủ cho `.env.dev`; hai file có cùng danh sách biến. Service tự đọc `.env.dev` bằng `npm run dev`, không đọc env của Gateway hoặc thư mục root. `NODE_EXTRA_CA_CERTS` là đường dẫn CA riêng nếu cần TLS; dùng đường dẫn tuyệt đối để chạy độc lập.
+
+## OpenAPI
+
+`npm run build` rồi `npm run openapi` tạo `docs/openapi.json` bằng schema/DTO từ build của chính service. Generator ở `scripts/generate-openapi.mjs`; không cần contracts hoặc dependency ở root. Spec gồm HTTP public, internal và health của service này.

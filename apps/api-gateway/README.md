@@ -26,3 +26,7 @@ Build image: `docker build -t booking-api-gateway:local .`. Image chỉ chứa d
 ## Cấu hình độc lập
 
 `.env.example` là mẫu đầy đủ cho `.env.dev`; hai file có cùng danh sách biến. Service tự đọc `.env.dev` bằng `npm run dev`, không đọc env của Gateway hoặc thư mục root. `NODE_EXTRA_CA_CERTS` là đường dẫn CA riêng nếu cần TLS; dùng đường dẫn tuyệt đối để chạy độc lập.
+
+## OpenAPI
+
+`npm run build` rồi `npm run openapi` tạo `docs/openapi.json` từ allowlist Gateway và snapshot JSON trong `docs/upstreams`. Không đọc source hoặc thư mục của backend khác. Spec public không xuất `/internal/*`. Công cụ root chỉ cập nhật snapshot khi người phát triển chủ động chạy `pnpm openapi`.
