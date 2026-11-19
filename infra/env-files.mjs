@@ -25,9 +25,29 @@ const sharedKeys = [
   'JWT_ISSUER', 'BOOKING_SERVICE_SECRET', 'REMOTE_CA_FILE', 'NODE_EXTRA_CA_CERTS',
 ];
 
+export const devEnvGroups = {
+  ...Object.fromEntries(Object.entries(backendKeys).map(([name, keys]) => ['apps/' + name + '/.env.dev', keys])),
+  'apps/identity/.env.dev': [...backendKeys.identity, 'BOOKING_SERVICE_SECRET'],
+  'apps/api-gateway/.env.dev': [
+    ...backendKeys['api-gateway'], 'APP_PROFILE', 'COMPOSE_PROJECT_NAME', 'GATEWAY_PORT',
+    'CORS_ORIGINS', 'JWT_ISSUER', 'REMOTE_CA_FILE', 'NODE_EXTRA_CA_CERTS', 'DEV_ENV_ROOT',
+  ],
+  'infra/postgres/.env.dev': migrationKeys,
+};
+
+export const composeEnvFiles = {
+  IDENTITY_ENV_FILE: '.env.identity',
+  INVENTORY_ENV_FILE: '.env.inventory',
+  BOOKING_ENV_FILE: '.env.booking',
+  PAYMENT_ENV_FILE: '.env.payment',
+  GATEWAY_ENV_FILE: '.env.api-gateway',
+  MIGRATE_ENV_FILE: '.env.migrate',
+};
+
 export function envGroups(mode) {
+  const common = mode === 'remote' ? sharedKeys : [...sharedKeys, ...Object.keys(composeEnvFiles)];
   const groups = {
-    '.env': mode === 'test' ? [...sharedKeys, 'TEST_GATEWAY_URL', 'RUN_PAYMENT_BENCHMARK'] : sharedKeys,
+    '.env': mode === 'test' ? [...common, 'TEST_GATEWAY_URL', 'RUN_PAYMENT_BENCHMARK'] : common,
     '.env.migrate': migrationKeys,
     ...Object.fromEntries(Object.entries(backendKeys).map(([name, keys]) => ['.env.' + name, keys])),
   };
@@ -40,9 +60,9 @@ export function envGroups(mode) {
   return groups;
 }
 
-export function readProfile(directory, mode) {
+export function readEnvFiles(groups, directory = '.') {
   const settings = {};
-  for (const [name, keys] of Object.entries(envGroups(mode))) {
+  for (const [name, keys] of Object.entries(groups)) {
     const path = join(directory, name);
     const entries = parseEnv(readFileSync(path, 'utf8'));
     for (const [key, value] of Object.entries(entries)) {

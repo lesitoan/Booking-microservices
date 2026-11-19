@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readProfile } from '../../infra/env-files.mjs';
+import { devEnvGroups, readEnvFiles } from '../../infra/env-files.mjs';
 import { createRemoteEnvironment } from '../../infra/remote-env.mjs';
 
 test('remote services receive only their configuration and shared settings', () => {
@@ -75,7 +75,7 @@ test('remote services receive only their configuration and shared settings', () 
   assert.equal(applications['api-gateway'].BOOKING_URL, 'http://127.0.0.1:8083');
 });
 
-test('moves existing remote configuration into the corresponding service files', t => {
+test('moves existing remote configuration into the app dev files', t => {
   const directory = mkdtempSync(join(tmpdir(), 'booking-env-'));
   t.after(() => rmSync(directory, { recursive: true }));
   const generator = fileURLToPath(new URL('../../infra/docker/prepare-env.mjs', import.meta.url));
@@ -90,8 +90,7 @@ test('moves existing remote configuration into the corresponding service files',
   writeFileSync(join(directory, '.env.booking-remote'), legacy);
   execFileSync(process.execPath, [generator, 'remote'], { cwd: directory });
 
-  const profile = join(directory, 'config', 'remote');
-  const settings = readProfile(profile, 'remote');
+  const settings = readEnvFiles(devEnvGroups, directory);
   assert.equal(settings.IDENTITY_SIGNING_KEY_B64, 'existing-jwt-signing');
   assert.equal(settings.SEPAY_BANK_NAME, 'Test Bank #1');
   const { applications, migration } = createRemoteEnvironment(settings, {});
@@ -101,6 +100,6 @@ test('moves existing remote configuration into the corresponding service files',
   assert.equal(migration.PAYMENT_MIGRATION_URL, 'existing-migration');
   assert.equal(readFileSync(join(directory, '.env.booking-remote'), 'utf8'), legacy);
 
-  writeFileSync(join(profile, '.env.booking'), 'SEPAY_SANDBOX_API_TOKEN=misplaced\n');
-  assert.throws(() => readProfile(profile, 'remote'), /SEPAY_SANDBOX_API_TOKEN does not belong/);
+  writeFileSync(join(directory, 'apps', 'booking', '.env.dev'), 'SEPAY_SANDBOX_API_TOKEN=misplaced\n');
+  assert.throws(() => readEnvFiles(devEnvGroups, directory), /SEPAY_SANDBOX_API_TOKEN does not belong/);
 });

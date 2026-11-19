@@ -1,25 +1,30 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { databases, envGroups, formatEnv, workers } from '../env-files.mjs';
+import { composeEnvFiles, databases, devEnvGroups, envGroups, formatEnv, readEnvFiles, workers } from '../env-files.mjs';
 import { definitions } from '../rabbitmq/definitions.mjs';
 
-const mode = process.argv[2] ?? 'dev';
-if (!['dev', 'test', 'benchmark', 'remote'].includes(mode)) throw Error('Use dev, test, benchmark, or remote.');
-const remote = mode === 'remote';
+const requestedMode = process.argv[2] ?? 'dev';
+const mode = requestedMode === 'remote' ? 'dev' : requestedMode;
+if (!['dev', 'test', 'benchmark'].includes(mode)) throw Error('Use dev, test, or benchmark.');
+const dev = mode === 'dev';
 const directory = 'config/' + mode;
-const legacyPath = mode === 'dev' ? '.env.booking' : '.env.booking-' + mode;
-if (existsSync(directory)) throw Error(directory + ' already exists. Edit its configuration files directly.');
-const profile = mode === 'test' || mode === 'benchmark' ? 'test' : 'dev';
-const legacy = existsSync(legacyPath) ? new Map(Object.entries(parseEnv(readFileSync(legacyPath, 'utf8')))) : undefined;
+const previousMode = dev ? 'remote' : mode;
+const previousProfile = ['config/', 'config/legacy/'].map(prefix => prefix + previousMode)
+  .find(path => existsSync(join(path, '.env')));
+const legacyPath = ['', 'config/legacy/'].map(prefix => prefix + '.env.booking-' + previousMode).find(existsSync);
+const profile = dev ? 'dev' : 'test';
+const groups = dev ? devEnvGroups : envGroups(mode);
+const existingDevFile = dev && Object.keys(groups).find(existsSync);
+if (existingDevFile) throw Error(existingDevFile + ' already exists. Edit the dev files directly.');
 
 function generate() {
   const config = new Map();
   const secret = () => randomBytes(32).toString('hex');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   config.set('APP_PROFILE', profile);
-  config.set('COMPOSE_PROJECT_NAME', 'booking-' + mode);
+  config.set('COMPOSE_PROJECT_NAME', 'booking-' + (dev ? 'remote' : mode));
   config.set('GATEWAY_STANDARD_RATE', mode === 'benchmark' ? 'true' : 'false');
   config.set('GATEWAY_PORT', mode === 'benchmark' ? '18081' : mode === 'test' ? '18080' : '8080');
   config.set('CORS_ORIGINS', 'http://localhost:5173,http://localhost:' + config.get('GATEWAY_PORT'));
@@ -33,7 +38,7 @@ function generate() {
   config.set('PAYMENT_ADAPTER', profile === 'test' ? 'test' : 'disabled');
   if (profile === 'test') config.set('TEST_WEBHOOK_KEY', secret());
 
-  if (remote) {
+  if (dev) {
     config.set('REMOTE_CA_FILE', '');
   } else {
     config.set('POSTGRES_PASSWORD', secret());
@@ -42,7 +47,7 @@ function generate() {
 
   for (const service of databases) {
     const name = service.toUpperCase();
-    if (remote) {
+    if (dev) {
       config.set(name + '_DATABASE_URL', '');
       config.set(name + '_MIGRATION_URL', '');
       if (workers.includes(service)) config.set(name + '_BROKER_URL', '');
@@ -63,37 +68,71 @@ function generate() {
   return config;
 }
 
-const config = legacy ?? generate();
-config.set('SERVICE_ENV_DIR', './' + directory);
+const previous = previousProfile ? readEnvFiles(envGroups(previousMode), previousProfile) :
+  legacyPath ? parseEnv(readFileSync(legacyPath, 'utf8')) : undefined;
+const config = previous ? new Map(Object.entries(previous)) : generate();
+if (dev) {
+  config.delete('SERVICE_ENV_DIR');
+  config.set('DEV_ENV_ROOT', '.');
+} else {
+  config.set('SERVICE_ENV_DIR', './' + directory);
+  for (const [key, file] of Object.entries(composeEnvFiles)) config.set(key, './' + directory + '/' + file);
+}
 if (!config.has('GATEWAY_STANDARD_RATE')) config.set('GATEWAY_STANDARD_RATE', 'false');
-const groups = envGroups(mode);
 const knownKeys = new Set(Object.values(groups).flat());
 for (const key of config.keys()) {
   if (key !== 'RABBITMQ_DEFINITIONS_FILE' && !knownKeys.has(key)) throw Error('No configuration file for ' + key + '.');
 }
 const files = Object.entries(groups).map(([name, keys]) => {
-  const entries = keys.filter(key => config.has(key) || (name === '.env.payment' && key.startsWith('SEPAY_')))
+  const entries = keys.filter(key => config.has(key) || key.startsWith('SEPAY_'))
     .map(key => [key, config.get(key) ?? '']);
   return [name, formatEnv(entries)];
 });
-if (!remote) {
-  const brokerFile = legacy
-    ? readFileSync(legacy.get('RABBITMQ_DEFINITIONS_FILE') || legacyPath + '-rabbitmq.json')
-    : JSON.stringify(definitions(config)) + '\n';
-  files.push(['rabbitmq-definitions.json', brokerFile]);
-}
-
-mkdirSync('config', { mode: 0o700, recursive: true });
-const staging = mkdtempSync(join('config', '.env-staging-'));
-try {
-  for (const [name, content] of files) {
-    writeFileSync(join(staging, name), content, { mode: name.endsWith('.json') ? 0o644 : 0o600, flag: 'wx' });
+if (dev) {
+  const created = [];
+  try {
+    for (const [path, content] of files) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content, { mode: 0o600, flag: 'wx' });
+      created.push(path);
+    }
+  } catch (error) {
+    for (const path of created) unlinkSync(path);
+    throw error;
   }
-  renameSync(staging, directory);
-} finally {
-  if (existsSync(staging)) {
-    for (const name of readdirSync(staging)) unlinkSync(join(staging, name));
+  console.log('Dev environment is in apps/*/.env.dev and infra/postgres/.env.dev.');
+} else if (previousProfile === directory) {
+  const path = join(directory, '.env');
+  const content = files.find(([name]) => name === '.env')[1];
+  const staging = mkdtempSync(join(directory, '.env-staging-'));
+  try {
+    writeFileSync(join(staging, '.env'), content, { mode: 0o600, flag: 'wx' });
+    renameSync(join(staging, '.env'), path);
+  } finally {
+    if (existsSync(join(staging, '.env'))) unlinkSync(join(staging, '.env'));
     rmdirSync(staging);
   }
+  console.log('Ready to use ' + directory + '.');
+} else {
+  const legacyBrokerPath = config.get('RABBITMQ_DEFINITIONS_FILE');
+  const brokerFile = previousProfile ? readFileSync(join(previousProfile, 'rabbitmq-definitions.json')) :
+    legacyPath ? readFileSync(legacyBrokerPath && existsSync(legacyBrokerPath) ? legacyBrokerPath :
+      join(dirname(legacyPath), basename(legacyBrokerPath || legacyPath + '-rabbitmq.json'))) :
+      JSON.stringify(definitions(config)) + '\n';
+  files.push(['rabbitmq-definitions.json', brokerFile]);
+
+  mkdirSync('config', { mode: 0o700, recursive: true });
+  const staging = mkdtempSync(join('config', '.env-staging-'));
+  try {
+    for (const [name, content] of files) {
+      writeFileSync(join(staging, name), content, { mode: name.endsWith('.json') ? 0o644 : 0o600, flag: 'wx' });
+    }
+    renameSync(staging, directory);
+  } finally {
+    if (existsSync(staging)) {
+      for (const name of readdirSync(staging)) unlinkSync(join(staging, name));
+      rmdirSync(staging);
+    }
+  }
+  console.log((previous ? 'Migrated existing credentials to ' : 'Created ') + directory + '.');
 }
-console.log((legacy ? 'Migrated existing credentials to ' : 'Created ') + directory + '.');

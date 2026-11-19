@@ -30,14 +30,14 @@ services:
     command: [node, dist/infra/postgres/migrate.js]
     healthcheck:
       disable: true
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.migrate
+    env_file: ${MIGRATE_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/infra/postgres/.env.dev}
   identity:
     <<: *backend
     command: [node, dist/apps/identity/src/bootstrap/main.js]
     depends_on:
       migrate:
         condition: service_completed_successfully
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.identity
+    env_file: ${IDENTITY_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/apps/identity/.env.dev}
     environment:
       <<: *common
       BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
@@ -47,7 +47,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.inventory
+    env_file: ${INVENTORY_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/apps/inventory/.env.dev}
     environment: *common
   booking:
     <<: *backend
@@ -55,7 +55,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.booking
+    env_file: ${BOOKING_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/apps/booking/.env.dev}
     environment:
       <<: *common
       BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
@@ -65,7 +65,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.payment
+    env_file: ${PAYMENT_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/apps/payment/.env.dev}
     environment: *common
   gateway:
     <<: *backend
@@ -75,7 +75,7 @@ services:
       - inventory
       - booking
       - payment
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.api-gateway
+    env_file: ${GATEWAY_ENV_FILE:-${DEV_ENV_ROOT:?run pnpm infra:env}/apps/api-gateway/.env.dev}
     environment: *common
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:3000"

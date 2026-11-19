@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { accessSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readProfile } from './env-files.mjs';
+import { devEnvGroups, readEnvFiles } from './env-files.mjs';
 import { createRemoteEnvironment } from './remote-env.mjs';
 
-const settings = readProfile('config/remote', 'remote');
+const settings = readEnvFiles(devEnvGroups);
 if (settings.APP_PROFILE !== 'dev') throw new Error('Use the remote dev environment.');
 const caFile = settings.REMOTE_CA_FILE ? resolve(settings.REMOTE_CA_FILE) :
   (settings.NODE_EXTRA_CA_CERTS ?? process.env.NODE_EXTRA_CA_CERTS);
