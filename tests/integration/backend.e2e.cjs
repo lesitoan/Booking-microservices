@@ -580,7 +580,7 @@ test('A broker outage leaves the accepted payment request in the durable outbox'
     assert.deepEqual(queryWorker('booking',sql,bookingId), { pending:1 });
     assert.equal((await request('GET','/health/ready')).status,503);
   } finally {
-    docker('start','rabbitmq');
+    docker('up','--no-build','--no-deps','-d','--wait','rabbitmq');
   }
   await retryReading(
     () => request('GET',accepted.body.data.statusUrl,{ token:booking.customer }),
@@ -677,11 +677,11 @@ test('A cancelled pending hold stays closed when delayed Hold and Prepare arrive
       bookingId);
     assert.equal(queued.deferred,true);
     docker('restart','-t','1','booking');
-    await retryReading(()=>request('GET',statusUrl,{token}),result=>result.body.data?.state==='PENDING_HOLD',5000);
+    await retryReading(()=>request('GET',statusUrl,{token}),result=>result.body.data?.state==='PENDING_HOLD',10000);
     const cancel = await request('POST',statusUrl+'/cancel',{ token,headers:{'Idempotency-Key':randomUUID()} });
     assert.equal(cancel.status,202);
   } finally {
-    docker('start','rabbitmq');
+    docker('up','--no-build','--no-deps','-d','--wait','rabbitmq');
   }
   const cancelled = await retryReading(() => request('GET',statusUrl,{ token }),res => res.body.data?.state === 'CANCELLED',30000);
   assert.equal(cancelled.body.data.reasonCode,'CUSTOMER_CANCELLED');

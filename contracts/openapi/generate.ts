@@ -256,7 +256,7 @@ function buildRoute(route: Route) {
 const paths: Record<string, Record<string, ReturnType<typeof buildRoute>>> = {};
 for (const route of routes) (paths[route.path] ??= {})[route.method] = buildRoute(route);
 
-writeFileSync('packages/contracts/openapi/openapi.json', JSON.stringify({
+writeFileSync('contracts/openapi/openapi.json', JSON.stringify({
   openapi:'3.1.0',
   info:{
     title:'Booking Microservices API', version:'1.0.0',

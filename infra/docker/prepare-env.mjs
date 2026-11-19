@@ -25,6 +25,7 @@ function generate() {
   const secret = () => randomBytes(32).toString('hex');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   config.set('APP_PROFILE', profile);
+  config.set('COMPOSE_PROFILES', dev ? '' : 'local');
   config.set('COMPOSE_PROJECT_NAME', 'booking-' + (dev ? 'remote' : mode));
   config.set('GATEWAY_STANDARD_RATE', mode === 'benchmark' ? 'true' : 'false');
   config.set('GATEWAY_PORT', mode === 'benchmark' ? '18081' : mode === 'test' ? '18080' : '8080');
@@ -68,6 +69,9 @@ function generate() {
 const previous = previousProfile ? readEnvFiles(envGroups(previousMode), previousProfile, legacyAccountKeys) :
   legacyPath ? parseEnv(readFileSync(legacyPath, 'utf8')) : undefined;
 const config = previous ? new Map(Object.entries(previous).filter(([key]) => !legacyAccountKeys.has(key))) : generate();
+config.delete('MIGRATE_ENV_FILE');
+if (!dev && !config.has('RABBITMQ_HOSTNAME')) config.set('RABBITMQ_HOSTNAME', process.env.RABBITMQ_HOSTNAME ?? 'rabbitmq');
+config.set('COMPOSE_PROFILES', dev ? '' : 'local');
 if (dev) {
   config.delete('SERVICE_ENV_DIR');
   config.set('DEV_ENV_ROOT', '.');
@@ -99,7 +103,7 @@ if (dev) {
   }
   console.log('Dev environment is in apps/*/.env.dev and infra/postgres/.env.dev.');
 } else if (previousProfile === directory) {
-  const updated = files.filter(([name]) => name === '.env' || name === '.env.identity');
+  const updated = files.filter(([name]) => name === '.env' || name === '.env.identity' || !existsSync(join(directory, name)));
   const staging = mkdtempSync(join(directory, '.env-staging-'));
   try {
     for (const [name, content] of updated) {

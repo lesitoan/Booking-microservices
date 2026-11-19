@@ -1,9 +1,34 @@
+# The only system Compose file. Each build context is a standalone service.
+x-runtime: &runtime
+  restart: unless-stopped
+  stop_grace_period: 20s
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+  healthcheck:
+    test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 5s
+    timeout: 4s
+    retries: 15
+    start_period: 15s
+x-application-env: &application-env
+  APP_PROFILE: ${APP_PROFILE:-dev}
+  PORT: 3000
+  JWT_ISSUER: ${JWT_ISSUER:-booking-identity}
+  IDENTITY_URL: http://edge:8081
+  NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
+x-ca: &ca
+  configs:
+    - source: remote_ca
+      target: /etc/booking/remote-ca.pem
 services:
   postgres:
     image: postgres:17-bookworm
-    env_file: ${SERVICE_ENV_DIR:?run pnpm infra:env}/.env.postgres
-    environment:
-      POSTGRES_USER: postgres
+    profiles: [local]
+    env_file:
+      - path: ${SERVICE_ENV_DIR:-./config/test}/.env.postgres
+        required: false
+    environment: { POSTGRES_USER: postgres }
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-booking.sh:ro
@@ -13,52 +38,131 @@ services:
       timeout: 3s
       retries: 20
   rabbitmq:
+    hostname: ${RABBITMQ_HOSTNAME:-rabbitmq}
     image: rabbitmq:4.2-management
+    profiles: [local]
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-booking.conf:ro
-      - ${SERVICE_ENV_DIR:?run pnpm infra:env}/rabbitmq-definitions.json:/etc/rabbitmq/booking-definitions.json:ro
+      - ${SERVICE_ENV_DIR:-./config/test}/rabbitmq-definitions.json:/etc/rabbitmq/booking-definitions.json:ro
     healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      test: [CMD-SHELL, "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
       interval: 5s
       timeout: 5s
-      retries: 15
-  migrate:
-    extends:
-      file: compose.remote.yaml
-      service: migrate
-    depends_on:
-      postgres:
-        condition: service_healthy
+      retries: 20
+  edge:
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    volumes: [./infra/nginx/services.conf:/etc/nginx/conf.d/default.conf:ro]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8080}:8080"]
+    healthcheck:
+      test: [CMD, nginx, -t]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  identity-migrate:
+    <<: *ca
+    image: booking-identity:${IDENTITY_IMAGE_TAG:-local}
+    build: { context: ./apps/identity }
+    restart: "no"
+    command: [node, dist/cli/migrate.js]
+    environment:
+      APP_PROFILE: ${APP_PROFILE:-dev}
+      NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
+    env_file: ${IDENTITY_MIGRATION_ENV_FILE:-./apps/identity/.env.migration}
   identity:
-    extends:
-      file: compose.remote.yaml
-      service: identity
+    <<: [*runtime, *ca]
+    image: booking-identity:${IDENTITY_IMAGE_TAG:-local}
+    build: { context: ./apps/identity }
+    depends_on:
+      identity-migrate: { condition: service_completed_successfully }
+    env_file: ${IDENTITY_ENV_FILE:-./apps/identity/.env.dev}
+    environment:
+      <<: *application-env
+      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
+
+  inventory-migrate:
+    <<: *ca
+    image: booking-inventory:${INVENTORY_IMAGE_TAG:-local}
+    build: { context: ./apps/inventory }
+    restart: "no"
+    command: [node, dist/cli/migrate.js]
+    environment:
+      APP_PROFILE: ${APP_PROFILE:-dev}
+      NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
+    env_file: ${INVENTORY_MIGRATION_ENV_FILE:-./apps/inventory/.env.migration}
   inventory:
-    extends:
-      file: compose.remote.yaml
-      service: inventory
+    <<: [*runtime, *ca]
+    image: booking-inventory:${INVENTORY_IMAGE_TAG:-local}
+    build: { context: ./apps/inventory }
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+      inventory-migrate: { condition: service_completed_successfully }
+    env_file: ${INVENTORY_ENV_FILE:-./apps/inventory/.env.dev}
+    environment:
+      <<: *application-env
+
+  booking-migrate:
+    <<: *ca
+    image: booking-booking:${BOOKING_IMAGE_TAG:-local}
+    build: { context: ./apps/booking }
+    restart: "no"
+    command: [node, dist/cli/migrate.js]
+    environment:
+      APP_PROFILE: ${APP_PROFILE:-dev}
+      NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
+    env_file: ${BOOKING_MIGRATION_ENV_FILE:-./apps/booking/.env.migration}
   booking:
-    extends:
-      file: compose.remote.yaml
-      service: booking
+    <<: [*runtime, *ca]
+    image: booking-booking:${BOOKING_IMAGE_TAG:-local}
+    build: { context: ./apps/booking }
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+      booking-migrate: { condition: service_completed_successfully }
+    env_file: ${BOOKING_ENV_FILE:-./apps/booking/.env.dev}
+    environment:
+      <<: *application-env
+      BOOKING_SERVICE_SECRET: ${BOOKING_SERVICE_SECRET:?required}
+      INVENTORY_URL: http://edge:8082
+      PAYMENT_URL: http://edge:8084
+
+  payment-migrate:
+    <<: *ca
+    image: booking-payment:${PAYMENT_IMAGE_TAG:-local}
+    build: { context: ./apps/payment }
+    restart: "no"
+    command: [node, dist/cli/migrate.js]
+    environment:
+      APP_PROFILE: ${APP_PROFILE:-dev}
+      NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
+    env_file: ${PAYMENT_MIGRATION_ENV_FILE:-./apps/payment/.env.migration}
   payment:
-    extends:
-      file: compose.remote.yaml
-      service: payment
+    <<: [*runtime, *ca]
+    image: booking-payment:${PAYMENT_IMAGE_TAG:-local}
+    build: { context: ./apps/payment }
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+      payment-migrate: { condition: service_completed_successfully }
+    env_file: ${PAYMENT_ENV_FILE:-./apps/payment/.env.dev}
+    environment:
+      <<: *application-env
+
   gateway:
-    extends:
-      file: compose.remote.yaml
-      service: gateway
+    <<: *runtime
+    image: booking-api-gateway:${GATEWAY_IMAGE_TAG:-local}
+    build: { context: ./apps/api-gateway }
+    env_file: ${GATEWAY_ENV_FILE:-./apps/api-gateway/.env.dev}
+    environment:
+      <<: *application-env
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
+      INVENTORY_URL: http://edge:8082
+      BOOKING_URL: http://edge:8083
+      PAYMENT_URL: http://edge:8084
 volumes:
   postgres-data:
   rabbitmq-data:
+configs:
+  remote_ca:
+    file: ${REMOTE_CA_FILE:-./infra/ca/empty.crt}

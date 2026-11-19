@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
@@ -18,7 +18,7 @@ export const backendKeys = {
 
 export const migrationKeys = databases.map(name => name.toUpperCase() + '_MIGRATION_URL');
 const sharedKeys = [
-  'SERVICE_ENV_DIR', 'APP_PROFILE', 'COMPOSE_PROJECT_NAME', 'GATEWAY_PORT', 'CORS_ORIGINS',
+  'COMPOSE_PROFILES', 'RABBITMQ_HOSTNAME', 'MIGRATE_ENV_FILE', 'SERVICE_ENV_DIR', 'APP_PROFILE', 'COMPOSE_PROJECT_NAME', 'GATEWAY_PORT', 'CORS_ORIGINS',
   'JWT_ISSUER', 'BOOKING_SERVICE_SECRET', 'REMOTE_CA_FILE', 'NODE_EXTRA_CA_CERTS',
 ];
 
@@ -27,9 +27,9 @@ export const devEnvGroups = {
   'apps/identity/.env.dev': [...backendKeys.identity, 'BOOKING_SERVICE_SECRET'],
   'apps/api-gateway/.env.dev': [
     ...backendKeys['api-gateway'], 'APP_PROFILE', 'COMPOSE_PROJECT_NAME', 'GATEWAY_PORT',
-    'CORS_ORIGINS', 'JWT_ISSUER', 'REMOTE_CA_FILE', 'NODE_EXTRA_CA_CERTS', 'DEV_ENV_ROOT',
+    'CORS_ORIGINS', 'JWT_ISSUER', 'REMOTE_CA_FILE', 'NODE_EXTRA_CA_CERTS', 'DEV_ENV_ROOT', 'COMPOSE_PROFILES',
   ],
-  'infra/postgres/.env.dev': migrationKeys,
+  ...Object.fromEntries(databases.map(name => ['apps/' + name + '/.env.migration', [name.toUpperCase() + '_MIGRATION_URL']])),
 };
 
 export const composeEnvFiles = {
@@ -38,14 +38,14 @@ export const composeEnvFiles = {
   BOOKING_ENV_FILE: '.env.booking',
   PAYMENT_ENV_FILE: '.env.payment',
   GATEWAY_ENV_FILE: '.env.api-gateway',
-  MIGRATE_ENV_FILE: '.env.migrate',
+  ...Object.fromEntries(databases.map(name => [name.toUpperCase() + '_MIGRATION_ENV_FILE', '.env.migrate-' + name])),
 };
 
 export function envGroups(mode) {
   const common = mode === 'remote' ? sharedKeys : [...sharedKeys, ...Object.keys(composeEnvFiles)];
   const groups = {
     '.env': mode === 'test' ? [...common, 'TEST_GATEWAY_URL', 'RUN_PAYMENT_BENCHMARK'] : common,
-    '.env.migrate': migrationKeys,
+    ...Object.fromEntries(databases.map(name => ['.env.migrate-' + name, [name.toUpperCase() + '_MIGRATION_URL']])),
     ...Object.fromEntries(Object.entries(backendKeys).map(([name, keys]) => ['.env.' + name, keys])),
   };
   if (mode !== 'remote') {
@@ -61,7 +61,14 @@ export function readEnvFiles(groups, directory = '.', ignoredKeys = new Set()) {
   const settings = {};
   for (const [name, keys] of Object.entries(groups)) {
     const path = join(directory, name);
-    const entries = parseEnv(readFileSync(path, 'utf8'));
+    let entries;
+    if (!existsSync(path) && (name.includes('migration') || name.startsWith('.env.migrate-'))) {
+      const legacy = name.startsWith('apps/') ? join(directory, 'infra/postgres/.env.dev') : join(directory, '.env.migrate');
+      const previous = parseEnv(readFileSync(legacy, 'utf8'));
+      entries = Object.fromEntries(Object.entries(previous).filter(([key]) => keys.includes(key)));
+    } else {
+      entries = parseEnv(readFileSync(path, 'utf8'));
+    }
     for (const [key, value] of Object.entries(entries)) {
       if (ignoredKeys.has(key)) continue;
       if (!keys.includes(key)) throw Error(key + ' does not belong in ' + path);

@@ -1,26 +1,2 @@
+# Build each service using its own directory and .dockerignore.
 **
-!package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
-!tsconfig.json
-!apps/
-!apps/*/
-!apps/*/package.json
-!apps/*/src/
-!apps/*/src/**
-!apps/*/database/
-!apps/*/database/migrations/
-!apps/*/database/migrations/*.sql
-!packages/
-!packages/**/
-!packages/**/package.json
-!packages/**/*.ts
-!infra/
-!infra/**/
-!infra/**/*.ts
-!infra/docker/
-!infra/docker/Dockerfile
-
-!apps/*/prisma/
-!apps/*/prisma/*.prisma
-apps/*/src/generated/

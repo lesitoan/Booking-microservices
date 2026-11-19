@@ -16,8 +16,8 @@ for (const service of ['inventory', 'booking']) {
   test(service + ' rolls back TypeORM repository writes with SQL on the same connection', () => {
     execute(service, `
       const {DataSource}=require('typeorm');
-      const {TypeOrmDatabase,typeOrmOptions,ormManager}=require('./dist/packages/technical/typeorm-database');
-      const entities=require('./dist/apps/${service}/src/data/entities');
+      const {TypeOrmDatabase,typeOrmOptions,ormManager}=require('./dist/platform/typeorm-database');
+      const entities=require('./dist/modules/database/entities');
       (async()=>{
         const source=new DataSource({...typeOrmOptions('${service}'),entities:entities['${service}Entities']});
         await source.initialize();
@@ -44,7 +44,7 @@ for (const service of ['identity', 'payment']) {
       : "await tx.outbox.create({data:{id,envelope:{transactionTest:true}}});assert.equal((await tx.$queryRawUnsafe('SELECT id FROM outbox WHERE id=$1::uuid',id)).length,1);";
     const count=service==='identity'?'database.client.user.count({where:{id}})':'database.client.outbox.count({where:{id}})';
     execute(service, `
-      const {${name}}=require('./dist/apps/${service}/src/data/${service}-database');
+      const {${name}}=require('./dist/modules/database/${service}-database');
       (async()=>{
         const database=new ${name}();
         try {
@@ -53,7 +53,7 @@ for (const service of ['identity', 'payment']) {
           await assert.rejects(database.client.$transaction(async tx=>{${operation}throw stop;}),e=>e===stop);
           assert.equal(await ${count},0);
           ${service==='payment'?`
-            const {paymentSession}=require('./dist/apps/payment/src/data/payment-session');
+            const {paymentSession}=require('./dist/modules/database/payment-session');
             await assert.rejects(database.transaction(async tx=>{
               await paymentSession(tx).outbox.create({data:{id,envelope:{transactionTest:true}}});
               assert.equal((await tx.query('SELECT id FROM outbox WHERE id=$1',[id])).rowCount,1);

@@ -35,6 +35,7 @@ export function createRemoteEnvironment(settings, system, caFile) {
   }
   return {
     migration: { ...runtime, ...tls, ...pick(source, migrationKeys) },
+    migrations: Object.fromEntries(['identity','inventory','booking','payment'].map(name => [name, { ...runtime, ...tls, ...pick(source, [name.toUpperCase() + '_MIGRATION_URL']) }])),
     identityAdmin: { ...runtime, ...tls, ...pick(source, ['IDENTITY_DATABASE_URL']) },
     applications,
   };
