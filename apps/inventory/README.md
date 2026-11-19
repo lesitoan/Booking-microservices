@@ -11,3 +11,8 @@ Một `property_profile` duy nhất được seed; Admin sửa hồ sơ và qu�
 Ưu tiên kiểm chứng: overlap/giáp ngày, hai instances, confirm/expire race, release-before-hold, DB constraint/lock thật. Không chứng minh bằng mutex RAM.
 
 Tham chiếu: [FR-IV / BR-01–19](../../docs/requirements/SRS.md), [kiến trúc Inventory](../../docs/architecture/ARCHITECTURE.md), [messages](../../docs/contracts/MESSAGES.md).
+
+
+## Database
+
+Service dùng TypeORM. Entities ở `src/data/entities.ts`; `TypeOrmModule` đăng ký DataSource riêng với `synchronize: false`. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).

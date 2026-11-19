@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { registration } from '../../../../packages/contracts/identity';
-import { poolFor, sqlCode } from '../../../../packages/technical/db';
+import { sqlCode } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import { Users } from '../data/users';
+import { IdentityDatabase } from '../data/identity-database';
 
 async function main(): Promise<void> {
   const [email, ...nameParts] = process.argv.slice(2);
@@ -16,11 +17,11 @@ async function main(): Promise<void> {
   }
 
   const { data: account } = input;
-  const pool = poolFor('identity');
+  const database = new IdentityDatabase();
   try {
-    await new Users(pool).createAdmin(account.email, account.displayName, account.password);
+    await new Users(database).createAdmin(account.email, account.displayName, account.password);
   } finally {
-    await pool.end();
+    await database.onApplicationShutdown();
   }
   process.stdout.write(JSON.stringify({ email: account.email, password: account.password }) + '\n');
 }

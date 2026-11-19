@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
+import type { Database, SqlSession } from './database';
 import { connectionUrl, type Service } from './config';
 
 export function poolFor(service: Service, migration = false): Pool {
@@ -13,7 +14,10 @@ export function poolFor(service: Service, migration = false): Pool {
   return pool;
 }
 
-export async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+export function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T>;
+export function transaction<T>(pool: Database, work: (client: SqlSession) => Promise<T>): Promise<T>;
+export async function transaction<T>(pool: Pool | Database, work: (client: any) => Promise<T>): Promise<T> {
+  if ('transaction' in pool) return pool.transaction(work);
   const client = await pool.connect();
   let broken = false;
   try {
@@ -34,5 +38,10 @@ export async function transaction<T>(pool: Pool, work: (client: PoolClient) => P
 }
 
 export function sqlCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  if (typeof error !== 'object' || error === null) return undefined;
+  const candidate = error as { code?: string; meta?: { code?: string }; driverError?: unknown };
+  if (candidate.driverError) return sqlCode(candidate.driverError);
+  if (candidate.code === 'P2002') return '23505';
+  if (candidate.code === 'P2010') return candidate.meta?.code;
+  return candidate.code;
 }

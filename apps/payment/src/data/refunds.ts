@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import type { Message } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
@@ -20,7 +20,7 @@ type RefundProvider = Pick<SePayApi, 'refund'>;
 const openStates = ['INTENT_STORED', 'SUBMITTING', 'PENDING', 'UNKNOWN'];
 const terminalStates = ['SUCCEEDED', 'FAILED', 'REJECTED'];
 
-export async function refundReceipt(db: Pool | PoolClient, id: string, lock = false): Promise<Receipt> {
+export async function refundReceipt(db: Database | SqlSession, id: string, lock = false): Promise<Receipt> {
   const { rows: [receipt] } = await db.query<Receipt>(
     'SELECT r.id,r.amount::text,r.direction,r.disposition,r.mapping_state,r.api_transaction_id,r.bank_account_id,' +
     'i.booking_id,a.reservation_id,al.id IS NOT NULL AS allocated FROM receipts r ' +
@@ -35,7 +35,7 @@ function returnableMapping(receipt: Receipt): boolean {
   return receipt.mapping_state === 'MAPPED' && !!receipt.api_transaction_id && !!receipt.bank_account_id;
 }
 
-async function insertRefund(db: PoolClient, receipt: Receipt, compensationKey: string, saga?: string): Promise<string> {
+async function insertRefund(db: SqlSession, receipt: Receipt, compensationKey: string, saga?: string): Promise<string> {
   const { rows: [old] } = await db.query<{ id: string; state: string; compensation_key: string }>(
     'SELECT id,state,compensation_key FROM payment_refunds WHERE receipt_id=$1', [receipt.id],
   );
@@ -52,7 +52,7 @@ async function insertRefund(db: PoolClient, receipt: Receipt, compensationKey: s
   return id;
 }
 
-export async function adminRefund(db: PoolClient, id: string): Promise<string> {
+export async function adminRefund(db: SqlSession, id: string): Promise<string> {
   const receipt = await refundReceipt(db, id, true);
   if (receipt.direction !== 'in' || receipt.allocated || !['EXTRA_PAYMENT','AMOUNT_MISMATCH','UNMATCHED'].includes(receipt.disposition)) {
     throw new ApiError(409, 'RECEIPT_NOT_REFUNDABLE', 'The receipt requires another recovery path.');
@@ -61,7 +61,7 @@ export async function adminRefund(db: PoolClient, id: string): Promise<string> {
   return insertRefund(db, receipt, 'admin-refund:' + id);
 }
 
-export async function compensationRefund(db: PoolClient, message: Message<'RefundReceipt'>): Promise<string[]> {
+export async function compensationRefund(db: SqlSession, message: Message<'RefundReceipt'>): Promise<string[]> {
   const payload = message.payload;
   const receipt = await refundReceipt(db, payload.receiptId, true);
   const proof = payload.reservationClosedProof;
@@ -74,7 +74,7 @@ export async function compensationRefund(db: PoolClient, message: Message<'Refun
   })];
 }
 
-export async function retryRefund(db: PoolClient, id: string): Promise<string> {
+export async function retryRefund(db: SqlSession, id: string): Promise<string> {
   const { rows: [refund] } = await db.query<{ state: string }>('SELECT state FROM payment_refunds WHERE id=$1 FOR UPDATE', [id]);
   if (!refund) throw new ApiError(404, 'NOT_FOUND', 'Refund not found.');
   if (!['UNKNOWN', 'PENDING'].includes(refund.state)) {
@@ -88,7 +88,7 @@ export class Refunds {
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private readonly pool: Pool, private readonly provider: RefundProvider) {}
+  constructor(private readonly pool: Database, private readonly provider: RefundProvider) {}
 
   start(): void {
     this.timer = setInterval(() => {

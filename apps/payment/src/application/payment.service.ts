@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'pg';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import type { Database } from '../../../../packages/technical/database';
+import { DATABASE } from '../../../../packages/technical/database';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
-import { attemptView } from '../data/attempts';
+import { PaymentReader } from '../data/payment-reader';
 import { decodeWebhook, type ProviderSetup } from '../data/provider';
 import { receive } from '../data/receipts';
 import { PAYMENT_PROVIDER } from '../payment.tokens';
@@ -11,11 +11,12 @@ import { PAYMENT_PROVIDER } from '../payment.tokens';
 @Injectable()
 export class PaymentService {
   constructor(
-    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    private readonly reader: PaymentReader,
+    @Inject(DATABASE) private readonly pool: Database,
     @Inject(PAYMENT_PROVIDER) private readonly provider: ProviderSetup,
   ) {}
   attempt(id: string, owner?: string, internal = false) {
-    return attemptView(this.pool, id, this.provider, owner, internal);
+    return this.reader.attempt(id, this.provider, owner, internal);
   }
   async webhook(body: unknown, authorization: string | undefined, correlationId: string) {
     if (!this.provider.authenticates(authorization)) return { status: 401, success: false };

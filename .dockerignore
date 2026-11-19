@@ -20,3 +20,7 @@
 !infra/**/*.ts
 !infra/docker/
 !infra/docker/Dockerfile
+
+!apps/*/prisma/
+!apps/*/prisma/*.prisma
+apps/*/src/generated/

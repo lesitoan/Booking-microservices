@@ -1,7 +1,10 @@
+import { ormManager } from '../../../../packages/technical/typeorm-database';
+import { PropertyProfileEntity, RoomEntity, DailyPriceEntity, QuoteEntity } from './entities';
+import { MoreThanOrEqual, LessThan, And } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { DATABASE } from '../../../../packages/technical/database';
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import type { z } from 'zod';
 import type { createRoom, updateRoom, updateProperty, roomQuote, roomSearch, adminRoomSearch } from '../../../../packages/contracts/inventory';
 import { transaction, sqlCode } from '../../../../packages/technical/db';
@@ -17,7 +20,6 @@ type Room = {
   amenities: string[]; imageUrls: string[]; active: boolean; version: number;
 };
 type Search = z.infer<typeof roomSearch> & { includeArchived?: boolean };
-const propertyColumns = 'name,city,address,description,image_urls AS "imageUrls",timezone,accepting_bookings AS "acceptingBookings",version';
 const roomColumns = 'r.id,r.code,r.description,r.capacity,r.base_price::text AS "basePrice",r.amenities,r.image_urls AS "imageUrls",r.active,r.version';
 const occupied = "(state='CONFIRMED' OR (state='HELD' AND expires_at > statement_timestamp()))";
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'Resource not found.');
@@ -31,21 +33,25 @@ function uniqueRoom(error: unknown): never {
   throw error;
 }
 
-export async function property(db: Pool | PoolClient, lock: '' | 'FOR SHARE' | 'FOR UPDATE' = ''): Promise<Property> {
-  const { rows } = await db.query<Property>('SELECT ' + propertyColumns + ' FROM property_profile WHERE singleton ' + lock);
-  if (!rows[0]) throw new ApiError(503, 'DEPENDENCY_UNAVAILABLE', 'Property profile is missing.');
-  return rows[0];
+
+const propertyView = ({ singleton: _singleton, ...row }: PropertyProfileEntity): Property => row;
+export async function property(db: SqlSession, lock: '' | 'FOR SHARE' | 'FOR UPDATE' = ''): Promise<Property> {
+  const query = ormManager(db).getRepository(PropertyProfileEntity).createQueryBuilder('property').where('property.singleton = :singleton', { singleton: true });
+  if (lock) query.setLock(lock === 'FOR UPDATE' ? 'pessimistic_write' : 'pessimistic_read');
+  const row = await query.getOne();
+  if (!row) throw notFound();
+  return propertyView(row);
+}
+export async function room(db: SqlSession, id: string, includeArchived = false, lock: '' | 'FOR SHARE' | 'FOR UPDATE' = ''): Promise<Room> {
+  const query = ormManager(db).getRepository(RoomEntity).createQueryBuilder('room').where('room.id = :id', { id });
+  if (!includeArchived) query.andWhere('room.active = true');
+  if (lock) query.setLock(lock === 'FOR UPDATE' ? 'pessimistic_write' : 'pessimistic_read');
+  const row = await query.getOne();
+  if (!row) throw notFound();
+  return row;
 }
 
-export async function room(db: Pool | PoolClient, id: string, includeArchived = false, lock: '' | 'FOR SHARE' | 'FOR UPDATE' = ''): Promise<Room> {
-  const { rows } = await db.query<Room>(
-    'SELECT ' + roomColumns + ' FROM rooms r WHERE id=$1 AND (active OR $2) ' + lock, [id, includeArchived],
-  );
-  if (!rows[0]) throw notFound();
-  return rows[0];
-}
-
-async function databaseTime(db: Pool | PoolClient) {
+async function databaseTime(db: Database | SqlSession) {
   const { rows } = await db.query<{ now: Date; today: string }>(
     'SELECT observed AS now,((observed AT TIME ZONE $1)::date)::text AS today FROM (SELECT clock_timestamp() AS observed) t', [timezone],
   );
@@ -54,7 +60,7 @@ async function databaseTime(db: Pool | PoolClient) {
 
 @Injectable()
 export class Catalog {
-  constructor(@Inject(DATABASE_POOL) readonly pool: Pool) {}
+  constructor(@Inject(DATABASE) readonly pool: Database) {}
 
   async listRooms(query: Search | z.infer<typeof adminRoomSearch>) {
     const { page, pageSize, includeArchived } = query;
@@ -84,20 +90,15 @@ export class Catalog {
     return transaction(this.pool, async db => {
       const previous = await property(db, 'FOR UPDATE');
       guardVersion(previous.version, version);
-      const next = { ...previous, ...input };
-      await db.query(
-        'UPDATE property_profile SET name=$1,city=$2,address=$3,description=$4,image_urls=$5,accepting_bookings=$6,version=version+1 WHERE singleton',
-        [next.name, next.city, next.address, next.description, JSON.stringify(next.imageUrls), next.acceptingBookings],
-      );
+      await ormManager(db).getRepository(PropertyProfileEntity).update({ singleton: true }, { ...input, version: previous.version + 1 });
       return property(db);
     });
   }
 
-  async addRoom(db: PoolClient, data: z.infer<typeof createRoom>): Promise<Room> {
+  async addRoom(db: SqlSession, data: z.infer<typeof createRoom>): Promise<Room> {
     const id = randomUUID();
     try {
-      await db.query('INSERT INTO rooms(id,code,description,capacity,base_price,amenities,image_urls) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [id, data.code, data.description, data.capacity, data.basePrice, JSON.stringify(data.amenities), JSON.stringify(data.imageUrls)]);
+      await ormManager(db).getRepository(RoomEntity).insert({ id, ...data });
     } catch (error) {
       uniqueRoom(error);
     }
@@ -108,10 +109,8 @@ export class Catalog {
     return transaction(this.pool, async db => {
       const previous = await room(db, id, true, 'FOR UPDATE');
       guardVersion(previous.version, version);
-      const next = { ...previous, ...input };
       try {
-        await db.query('UPDATE rooms SET code=$1,description=$2,capacity=$3,base_price=$4,amenities=$5,image_urls=$6,version=version+1 WHERE id=$7',
-          [next.code, next.description, next.capacity, next.basePrice, JSON.stringify(next.amenities), JSON.stringify(next.imageUrls), id]);
+        await ormManager(db).getRepository(RoomEntity).update({ id }, { ...input, version: previous.version + 1 });
       } catch (error) {
         uniqueRoom(error);
       }
@@ -119,7 +118,7 @@ export class Catalog {
     });
   }
 
-  async archiveRoom(db: PoolClient, id: string, version: number): Promise<Room> {
+  async archiveRoom(db: SqlSession, id: string, version: number): Promise<Room> {
     const previous = await room(db, id, true, 'FOR UPDATE');
     guardVersion(previous.version, version);
     const { now, today } = await databaseTime(db);
@@ -128,17 +127,16 @@ export class Catalog {
       [id, now, today],
     );
     if (rowCount) throw new ApiError(409, 'ACTIVE_RESERVATIONS_EXIST', 'Room has an active reservation.');
-    await db.query('UPDATE rooms SET active=false,version=version+1 WHERE id=$1 AND active', [id]);
+    if (previous.active) await ormManager(db).getRepository(RoomEntity).update({ id }, { active: false, version: previous.version + 1 });
     return room(db, id, true);
   }
 
-  async prices(db: Pool | PoolClient, id: string, from: string, to: string) {
+  async prices(db: Database | SqlSession, id: string, from: string, to: string) {
     const entry = await room(db, id, true);
-    const { rows } = await db.query<{ date: string; amount: string }>(
-      'SELECT stay_date::text AS date,amount::text AS amount FROM daily_prices WHERE room_id=$1 AND stay_date >= $2 AND stay_date < $3 ORDER BY stay_date',
-      [id, from, to],
-    );
-    return { roomId: id, fromDate: from, toDate: to, basePrice: entry.basePrice, overrides: rows, version: entry.version };
+    const rows = await ormManager(db).getRepository(DailyPriceEntity).find({
+      where: { roomId: id, stayDate: And(MoreThanOrEqual(from), LessThan(to)) }, order: { stayDate: 'ASC' },
+    });
+    return { roomId: id, fromDate: from, toDate: to, basePrice: entry.basePrice, overrides: rows.map(row => ({ date: row.stayDate, amount: row.amount })), version: entry.version };
   }
 
   async changePrices(id: string, from: string, to: string, version: number, amount?: string) {
@@ -192,18 +190,18 @@ export class Catalog {
         quoteId: randomUUID(), roomId, checkIn, checkOut, guestCount, nights, nightlyPrices, totalAmount,
         currency: 'VND', expiresAt, availabilityGuaranteed: false,
       };
-      await db.query('INSERT INTO quotes(id,room_id,owner_id,check_in,check_out,guest_count,snapshot,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-        [quote.quoteId, roomId, ownerId, checkIn, checkOut, guestCount, JSON.stringify(quote), now, expiresAt]);
+      await ormManager(db).getRepository(QuoteEntity).insert({
+        id: quote.quoteId, roomId, ownerId, checkIn, checkOut, guestCount, snapshot: quote, createdAt: now, expiresAt: new Date(expiresAt),
+      });
       return quote;
     });
   }
 
   async getQuote(id: string, ownerId: string): Promise<Quote & { ownerId: string }> {
-    const { rows } = await this.pool.query<{ snapshot: Quote; expired: boolean }>(
-      'SELECT snapshot,expires_at <= clock_timestamp() AS expired FROM quotes WHERE id=$1 AND owner_id=$2', [id, ownerId],
-    );
-    if (!rows[0]) throw notFound();
-    if (rows[0].expired) throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');
-    return { ...rows[0].snapshot, ownerId };
+    const entry = await ormManager(this.pool).getRepository(QuoteEntity).findOneBy({ id, ownerId });
+    if (!entry) throw notFound();
+    const observed = await databaseTime(this.pool);
+    if (entry.expiresAt <= observed.now) throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');
+    return { ...entry.snapshot as Quote, ownerId };
   }
 }

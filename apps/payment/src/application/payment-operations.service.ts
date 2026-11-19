@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import type { z } from 'zod';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { DATABASE } from '../../../../packages/technical/database';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import { idempotent, type MutationContext } from '../../../../packages/technical/idempotency';
@@ -14,7 +14,7 @@ import { PAYMENT_PROVIDER_API, type PaymentProviderApi } from '../payment.tokens
 @Injectable()
 export class PaymentOperationsService {
   constructor(
-    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    @Inject(DATABASE) private readonly pool: Database,
     @Inject(PAYMENT_PROVIDER_API) private readonly providerApi: PaymentProviderApi | null,
     private readonly queries: PaymentQueries,
   ) {}
@@ -78,7 +78,7 @@ export class PaymentOperationsService {
     resource: string | undefined,
     input: T,
     context: MutationContext,
-    work: (db: PoolClient) => Promise<{ resourceId: string; data: unknown }>,
+    work: (db: SqlSession) => Promise<{ resourceId: string; data: unknown }>,
   ) {
     this.requireAdapter();
     return transaction(this.pool, (db) =>

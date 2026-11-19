@@ -1,7 +1,9 @@
+import { ormManager } from '../../../../packages/technical/typeorm-database';
+import { BookingEntity, BookingSagaEntity, BookingRecoveryEntity, SagaStepEntity } from './entities';
 import { Inject, Injectable } from '@nestjs/common';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { DATABASE } from '../../../../packages/technical/database';
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import type { BookingState } from '../../../../packages/contracts/booking';
 import { decode, type Message, type Payload } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
@@ -23,13 +25,15 @@ export type Saga = { id: string; state: SagaState; step_deadline: Date | null; v
 export const bookingPath = '/api/v1/bookings';
 export const notFound = () => new ApiError(404, 'NOT_FOUND', 'Booking not found.');
 
-export async function readBooking(db: Pool | PoolClient, id: string, lock = false): Promise<Booking> {
-  const { rows } = await db.query<Booking>('SELECT * FROM bookings WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [id]);
-  if (!rows[0]) throw notFound();
-  return rows[0];
+export async function readBooking(db: SqlSession, id: string, lock = false): Promise<Booking> {
+  const query = ormManager(db).getRepository(BookingEntity).createQueryBuilder('booking').where('booking.id = :id', { id });
+  if (lock) query.setLock('pessimistic_write');
+  const booking = await query.getOne();
+  if (!booking) throw notFound();
+  return booking;
 }
 
-export async function dbNow(db: PoolClient): Promise<Date> {
+export async function dbNow(db: SqlSession): Promise<Date> {
   return (await db.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
 }
 
@@ -46,25 +50,28 @@ function project(booking: Booking) {
   };
 }
 
-export async function step(db: PoolClient, sagaId: string, kind: string, messageId?: string, detail: unknown = {}) {
-  await db.query('INSERT INTO saga_steps(saga_id,kind,message_id,detail) VALUES ($1,$2,$3,$4) ON CONFLICT(message_id) DO NOTHING',
-    [sagaId, kind, messageId ?? null, JSON.stringify(detail)]);
+export async function step(db: SqlSession, sagaId: string, kind: string, messageId?: string, detail: unknown = {}) {
+  await ormManager(db).getRepository(SagaStepEntity).createQueryBuilder().insert()
+    .values({ saga_id: sagaId, kind, message_id: messageId ?? null, detail: detail as Record<string, unknown> }).orIgnore().execute();
 }
 
-export async function readSaga(db: PoolClient, bookingId: string): Promise<Saga> {
-  return (await db.query<Saga>('SELECT id,state,step_deadline,version FROM booking_sagas WHERE booking_id=$1 FOR UPDATE', [bookingId])).rows[0];
+export async function readSaga(db: SqlSession, bookingId: string): Promise<Saga> {
+  return ormManager(db).getRepository(BookingSagaEntity).createQueryBuilder('saga')
+    .where('saga.booking_id = :bookingId', { bookingId }).setLock('pessimistic_write').getOneOrFail();
 }
 
-export async function save(db: PoolClient, booking: Booking, saga: Saga): Promise<void> {
-  await db.query(
-    'UPDATE bookings SET state=$2,reason_code=$3,hold_expires_at=$4,reservation_version=$5,attempt_requested=$6,allocation_id=$7,' +
-    'receipt_id=$8,financial_issues=$9,reservation_proof=$10,instructions_closed=$11,confirmed_at=$12,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
-    [booking.id, booking.state, booking.reason_code, booking.hold_expires_at, booking.reservation_version,
-      booking.attempt_requested, booking.allocation_id, booking.receipt_id, JSON.stringify(booking.financial_issues),
-      booking.reservation_proof ? JSON.stringify(booking.reservation_proof) : null, booking.instructions_closed, booking.confirmed_at],
-  );
-  await db.query('UPDATE booking_sagas SET state=$2,step_deadline=$3,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
-    [saga.id, saga.state, saga.step_deadline]);
+export async function save(db: SqlSession, booking: Booking, saga: Saga): Promise<void> {
+  const manager = ormManager(db);
+  await manager.getRepository(BookingEntity).update({ id: booking.id }, {
+    state: booking.state, reason_code: booking.reason_code, hold_expires_at: booking.hold_expires_at,
+    reservation_version: booking.reservation_version, attempt_requested: booking.attempt_requested,
+    allocation_id: booking.allocation_id, receipt_id: booking.receipt_id, financial_issues: booking.financial_issues,
+    reservation_proof: booking.reservation_proof, instructions_closed: booking.instructions_closed,
+    confirmed_at: booking.confirmed_at, version: () => 'version + 1', updated_at: () => 'clock_timestamp()',
+  });
+  await manager.getRepository(BookingSagaEntity).update({ id: saga.id }, {
+    state: saga.state, step_deadline: saga.step_deadline, version: () => 'version + 1', updated_at: () => 'clock_timestamp()',
+  });
 }
 
 function matches(booking: Booking, held: Payload<'RoomHeld'>): boolean {
@@ -79,7 +86,7 @@ export class Bookings {
   private timer?: NodeJS.Timeout;
   private task?: Promise<void>;
 
-  constructor(@Inject(DATABASE_POOL) readonly pool: Pool, readonly participants: Participants) {}
+  constructor(@Inject(DATABASE) readonly pool: Database, readonly participants: Participants) {}
 
   start() {
     this.timer = setInterval(() => {
@@ -95,7 +102,7 @@ export class Bookings {
     await this.task;
   }
 
-  async create(db: PoolClient, owner: string, quoteId: string, requestId: string) {
+  async create(db: SqlSession, owner: string, quoteId: string, requestId: string) {
     const started = performance.now();
     const snapshot = await this.participants.quote(quoteId, owner, requestId);
     process.stdout.write(JSON.stringify({
@@ -109,12 +116,12 @@ export class Bookings {
     const at = await dbNow(db);
     if (Date.parse(snapshot.expiresAt) <= at.getTime()) throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');
     const deadline = new Date(at.getTime() + 15000);
-    const inserted = await db.query(
-      "INSERT INTO bookings(id,owner_id,quote_id,reservation_id,room_id,attempt_id,snapshot,state) VALUES ($1,$2,$3,$4,$5,$6,$7,'PENDING_HOLD') ON CONFLICT(quote_id) DO NOTHING",
-      [id, owner, quoteId, reservationId, snapshot.roomId, attemptId, JSON.stringify(snapshot)],
-    );
-    if (!inserted.rowCount) throw new ApiError(409, 'QUOTE_ALREADY_USED', 'The quote already has a booking.');
-    await db.query("INSERT INTO booking_sagas(id,booking_id,state,step_deadline) VALUES ($1,$2,'WAIT_HOLD',$3)", [sagaId, id, deadline]);
+    const inserted = await ormManager(db).getRepository(BookingEntity).createQueryBuilder().insert().values({
+      id, owner_id: owner, quote_id: quoteId, reservation_id: reservationId, room_id: snapshot.roomId,
+      attempt_id: attemptId, snapshot, state: 'PENDING_HOLD',
+    }).orIgnore().returning('id').execute();
+    if (!inserted.raw.length) throw new ApiError(409, 'QUOTE_ALREADY_USED', 'The quote already has a booking.');
+    await ormManager(db).getRepository(BookingSagaEntity).insert({ id: sagaId, booking_id: id, state: 'WAIT_HOLD', step_deadline: deadline });
     const messageId = await enqueue(db, 'HoldRoom', 'hold:' + reservationId, {
       bookingId: id, reservationId, quoteId, ownerId: owner, roomId: snapshot.roomId,
     }, { correlationId: sagaId, causationId: requestId, deadline: deadline.toISOString() });
@@ -126,31 +133,23 @@ export class Bookings {
     const booking = await readBooking(this.pool, id);
     if (owner && owner !== booking.owner_id) throw notFound();
     const overview = project(booking);
-    const { rows } = await this.pool.query(
-      'SELECT receipt_id AS "receiptId",refund_id AS "refundId",amount::text,state,updated_at AS "updatedAt" ' +
-      'FROM booking_recovery WHERE booking_id=$1 ORDER BY updated_at,id', [id],
-    );
+    const recovery = await ormManager(this.pool).getRepository(BookingRecoveryEntity).find({
+      where: { booking_id: id }, order: { updated_at: 'ASC', id: 'ASC' },
+    });
+    const rows = recovery.map(r => ({ receiptId: r.receipt_id, refundId: r.refund_id, amount: r.amount, state: r.state, updatedAt: r.updated_at }));
     return { ...overview, financialSummary: { ...overview.financialSummary, refunds: rows } };
   }
 
   async list(owner: string, query: { state?: BookingState; page: number; pageSize: number }) {
     const { state, page, pageSize } = query;
-    const { rows } = await this.pool.query<{ total: number; records: Booking[] }>(
-      'WITH matches AS MATERIALIZED (SELECT * FROM bookings WHERE owner_id=$1 AND ($2::text IS NULL OR state=$2)) ' +
-      "SELECT (SELECT count(*)::int FROM matches) AS total,coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at DESC,p.id),'[]') AS records " +
-      'FROM (SELECT * FROM matches ORDER BY created_at DESC,id LIMIT $3 OFFSET $4) p',
-      [owner, state ?? null, pageSize, (page - 1) * pageSize],
-    );
-    return {
-      items: rows[0].records.map(record => project({
-        ...record, hold_expires_at: record.hold_expires_at ? new Date(record.hold_expires_at) : null,
-        confirmed_at: record.confirmed_at ? new Date(record.confirmed_at) : null,
-      })),
-      total: rows[0].total, page, pageSize,
-    };
+    const [records, total] = await ormManager(this.pool).getRepository(BookingEntity).findAndCount({
+      where: { owner_id: owner, ...(state ? { state } : {}) },
+      order: { created_at: 'DESC', id: 'ASC' }, take: pageSize, skip: (page - 1) * pageSize,
+    });
+    return { items: records.map(project), total, page, pageSize };
   }
 
-  async pay(db: PoolClient, id: string, owner: string, correlationId: string) {
+  async pay(db: SqlSession, id: string, owner: string, correlationId: string) {
     const booking = await readBooking(db, id, true);
     if (booking.owner_id !== owner) throw notFound();
     const saga = await readSaga(db, id);
@@ -172,7 +171,7 @@ export class Bookings {
     return { bookingId: id, state: 'PAYMENT_PROCESSING', attemptId: booking.attempt_id, statusUrl: '/api/v1/payments/' + booking.attempt_id };
   }
 
-  async cancel(db: PoolClient, id: string, owner: string, reason: string | undefined, correlationId: string) {
+  async cancel(db: SqlSession, id: string, owner: string, reason: string | undefined, correlationId: string) {
     const booking = await readBooking(db, id, true);
     if (booking.owner_id !== owner) throw notFound();
     const saga = await readSaga(db, id);
@@ -185,7 +184,7 @@ export class Bookings {
     return { bookingId: id, state: 'CANCELLING', statusUrl: bookingPath + '/' + id };
   }
 
-  async compensate(db: PoolClient, booking: Booking, saga: Saga, reason: string, causationId?: string): Promise<string[]> {
+  async compensate(db: SqlSession, booking: Booking, saga: Saga, reason: string, causationId?: string): Promise<string[]> {
     booking.state = 'CANCELLING';
     booking.reason_code = reason;
     saga.state = 'COMPENSATING';
@@ -200,7 +199,7 @@ export class Bookings {
     return [release, close];
   }
 
-  private async replay(db: PoolClient, saga: Saga, kind: string, cause?: string): Promise<string | undefined> {
+  private async replay(db: SqlSession, saga: Saga, kind: string, cause?: string): Promise<string | undefined> {
     const { rows: [stored] } = await db.query<{ envelope: unknown }>(
       'SELECT o.envelope FROM saga_steps s JOIN outbox o ON o.id=s.message_id WHERE s.saga_id=$1 AND s.kind=$2 ORDER BY s.id DESC LIMIT 1',
       [saga.id, kind],
@@ -215,7 +214,7 @@ export class Bookings {
     return messageId;
   }
 
-  async recover(db: PoolClient, booking: Booking, saga: Saga, cause: string): Promise<string[]> {
+  async recover(db: SqlSession, booking: Booking, saga: Saga, cause: string): Promise<string[]> {
     if (saga.state === 'WAIT_CONFIRM') {
       saga.step_deadline = await dbNow(db);
       return [];
@@ -236,7 +235,7 @@ export class Bookings {
     return ids;
   }
 
-  async completeClosure(db: PoolClient, booking: Booking, saga: Saga): Promise<string[]> {
+  async completeClosure(db: SqlSession, booking: Booking, saga: Saga): Promise<string[]> {
     if (saga.state === 'COMPENSATING' && booking.receipt_id) {
       await stageRecovery(db, booking, booking.receipt_id, booking.snapshot.totalAmount);
     }
@@ -250,7 +249,7 @@ export class Bookings {
     return [];
   }
 
-  async handle(db: PoolClient, message: Message): Promise<string[]> {
+  async handle(db: SqlSession, message: Message): Promise<string[]> {
     const id = message.payload.bookingId;
     if (!id) return [];
     const booking = await readBooking(db, id, true);

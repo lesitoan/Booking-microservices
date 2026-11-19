@@ -56,6 +56,23 @@ Mỗi backend có module gốc tại `apps/<service>/src/*.module.ts` và main t
 
 Workers khởi động bằng `OnApplicationBootstrap`, dừng trong `BeforeApplicationShutdown`; database pool đóng ở `OnApplicationShutdown`. Gateway dùng controller catch-all với route allowlist và dịch vụ proxy riêng.
 
+## ORM và quyền sở hữu database
+
+| Service | ORM | Model |
+| --- | --- | --- |
+| Identity | Prisma | `apps/identity/prisma/schema.prisma` |
+| Payment | Prisma | `apps/payment/prisma/schema.prisma` |
+| Inventory | TypeORM | `apps/inventory/src/data/entities.ts` |
+| Booking | TypeORM | `apps/booking/src/data/entities.ts` |
+
+Mỗi service có client hoặc DataSource và pool riêng, kết nối bằng biến `<SERVICE>_DATABASE_URL`. Entity, Prisma schema và generated client thuộc service đó. Gateway không kết nối database.
+
+`pnpm db:generate` sinh hai Prisma client local trong `apps/<service>/src/generated/prisma`; thư mục này được Git bỏ qua. `pnpm build` và `pnpm typecheck` tự chạy bước generate. Build Docker cũng sinh client trên Linux.
+
+SQL migration trong `apps/<service>/database/migrations` tiếp tục là nguồn quản lý schema, constraint, index, seed và quyền PostgreSQL; chạy qua `pnpm migrate` sau build với migration URL tương ứng. Không chạy `prisma db push`, `prisma migrate` hoặc bật TypeORM `synchronize` trên các database này. Việc đổi ORM dùng lại schema/dữ liệu hiện có và không thêm migration.
+
+CRUD dùng Prisma client hoặc TypeORM repository. Range/exclusion constraint, advisory lock, worker lease và các transition phức tạp vẫn dùng SQL có tham số. `Database.transaction` chạy các câu lệnh này trên transaction của ORM; repository hoặc Prisma transaction client trong callback dùng cùng connection. State nghiệp vụ, idempotency, inbox và outbox commit cùng transaction. Số tiền VND tiếp tục trả về API dưới dạng chuỗi.
+
 ## Kiểm thử
 
 ```sh

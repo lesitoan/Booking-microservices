@@ -7,21 +7,25 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "pnpm db:generate && tsc -p tsconfig.json",
+    "typecheck": "pnpm db:generate && tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --test dist/tests/contracts/contracts.test.js tests/contracts/remote-env.test.mjs",
     "openapi": "pnpm build && node dist/packages/contracts/openapi/generate.js",
     "migrate": "node dist/infra/postgres/migrate.js",
     "infra:env": "node infra/docker/prepare-env.mjs",
     "dev:remote": "pnpm build && node infra/run-remote.mjs",
     "identity:create-admin": "pnpm build && node infra/create-dev-admin.mjs",
-    "test:integration": "node --env-file=config/test/.env --env-file=config/test/.env.identity --env-file=config/test/.env.payment --test tests/integration/backend.e2e.cjs",
-    "test:concurrency": "node --env-file=config/test/.env tests/concurrency/holds.cjs"
+    "test:integration": "node --env-file=config/test/.env --env-file=config/test/.env.identity --env-file=config/test/.env.payment --test --test-concurrency=1 tests/integration/backend.e2e.cjs tests/integration/orm.e2e.cjs",
+    "test:concurrency": "node --env-file=config/test/.env tests/concurrency/holds.cjs",
+    "db:generate": "prisma generate --schema apps/identity/prisma/schema.prisma && prisma generate --schema apps/payment/prisma/schema.prisma"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/typeorm": "12.0.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "amqplib": "^0.10.9",
     "argon2": "^0.44.0",
     "express": "^5.1.0",
@@ -29,6 +33,7 @@
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "typeorm": "1.1.3",
     "zod": "^4.1.11"
   },
   "devDependencies": {
@@ -36,6 +41,7 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.5.2",
     "@types/pg": "^8.15.5",
+    "prisma": "7.10.1",
     "typescript": "~5.9.3"
   }
 }

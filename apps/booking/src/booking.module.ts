@@ -1,6 +1,9 @@
 import { BookingRuntime } from './bootstrap/booking-runtime.service';
 import { Module } from '@nestjs/common';
-import { DatabaseModule } from '../../../packages/technical/database.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { DATABASE } from '../../../packages/technical/database';
+import { TypeOrmDatabase, typeOrmOptions } from '../../../packages/technical/typeorm-database';
+import { bookingEntities } from './data/entities';
 import {
   HealthController,
   HttpModule,
@@ -15,9 +18,11 @@ import { BookingsController } from './entrypoints/bookings.controller';
 import { SagaOperationsController } from './entrypoints/saga-operations.controller';
 
 @Module({
-  imports: [HttpModule, DatabaseModule.forService('booking')],
+  imports: [HttpModule, TypeOrmModule.forRootAsync({ useFactory: () => ({ ...typeOrmOptions('booking'), entities: bookingEntities }) })],
   controllers: [BookingsController, SagaOperationsController, HealthController],
   providers: [
+    TypeOrmDatabase,
+    { provide: DATABASE, useExisting: TypeOrmDatabase },
     Bookings,
     Participants,
     SagaRepository,

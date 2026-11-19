@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Database } from '../../../../packages/technical/database';
 import type { z } from 'zod';
 import type { adminSagaSearch } from '../../../../packages/contracts/booking';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { DATABASE } from '../../../../packages/technical/database';
 import { ApiError } from '../../../../packages/technical/http';
 
 const sagaFields =
@@ -11,7 +11,7 @@ const sagaFields =
 
 @Injectable()
 export class SagaRepository {
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(DATABASE) private readonly pool: Database) {}
 
   async list({ page, pageSize, state }: z.infer<typeof adminSagaSearch>) {
     const {

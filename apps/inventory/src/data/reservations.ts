@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
-import type { Pool, PoolClient } from 'pg';
+import { DATABASE } from '../../../../packages/technical/database';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import type { Message, Payload } from '../../../../packages/contracts/events/messages';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
@@ -23,11 +23,11 @@ type Keys = { reservationId: string; roomId: string; bookingId: string };
 type QuoteRow = { snapshot: Quote; owner_id: string; expires_at: Date };
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'Reservation not found.');
 
-async function now(db: PoolClient): Promise<Date> {
+async function now(db: SqlSession): Promise<Date> {
   return (await db.query<{ value: Date }>('SELECT clock_timestamp() AS value')).rows[0].value;
 }
 
-async function lockRoom(db: PoolClient, roomId: string) {
+async function lockRoom(db: SqlSession, roomId: string) {
   const profile = await db.query<{ accepting_bookings: boolean }>(
     'SELECT accepting_bookings FROM property_profile WHERE singleton FOR SHARE',
   );
@@ -35,11 +35,11 @@ async function lockRoom(db: PoolClient, roomId: string) {
   return { property: profile.rows[0], room: room.rows[0] };
 }
 
-async function intent(db: Pool | PoolClient, id: string, lock = false) {
+async function intent(db: Database | SqlSession, id: string, lock = false) {
   return (await db.query<Intent>('SELECT * FROM reservation_intents WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [id])).rows[0];
 }
 
-async function reservation(db: Pool | PoolClient, id: string, lock = false) {
+async function reservation(db: Database | SqlSession, id: string, lock = false) {
   return (await db.query<Reservation>(
     'SELECT id,state,check_in::text,check_out::text,held_at,expires_at,updated_at,confirmed_at FROM reservations WHERE id=$1' +
     (lock ? ' FOR UPDATE' : ''), [id],
@@ -51,7 +51,7 @@ function sameIdentity(previous: Intent, keys: Keys & { quoteId?: string }): bool
     (!keys.quoteId || previous.quote_id === keys.quoteId);
 }
 
-async function closeExpired(db: PoolClient, roomId: string, at: Date): Promise<void> {
+async function closeExpired(db: SqlSession, roomId: string, at: Date): Promise<void> {
   const { rows } = await db.query<{ id: string; expires_at: Date }>(
     "UPDATE reservations SET state='EXPIRED',updated_at=$2 WHERE room_id=$1 AND state='HELD' AND expires_at<=$2 RETURNING id,expires_at",
     [roomId, at],
@@ -72,7 +72,7 @@ export class Reservations {
   private expiryJob?: Promise<void>;
   private timer?: NodeJS.Timeout;
 
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(DATABASE) private readonly pool: Database) {}
 
   start(): void {
     this.timer = setInterval(() => {
@@ -101,7 +101,7 @@ export class Reservations {
     }
   }
 
-  async handle(db: PoolClient, message: Message): Promise<string[]> {
+  async handle(db: SqlSession, message: Message): Promise<string[]> {
     switch (message.type) {
       case 'HoldRoom.v1': return [await this.hold(db, message)];
       case 'ConfirmReservation.v1': return [await this.confirm(db, message)];
@@ -110,7 +110,7 @@ export class Reservations {
     }
   }
 
-  private async hold(db: PoolClient, message: Message<'HoldRoom'>): Promise<string> {
+  private async hold(db: SqlSession, message: Message<'HoldRoom'>): Promise<string> {
     const { reservationId, bookingId, roomId, quoteId, ownerId } = message.payload;
     const keys = { reservationId, bookingId, roomId, quoteId };
     const locked = await lockRoom(db, roomId);
@@ -161,7 +161,7 @@ export class Reservations {
     });
   }
 
-  private async confirm(db: PoolClient, message: Message<'ConfirmReservation'>): Promise<string> {
+  private async confirm(db: SqlSession, message: Message<'ConfirmReservation'>): Promise<string> {
     const { reservationId, bookingId, roomId, amount } = message.payload;
     const keys = { reservationId, bookingId, roomId };
     await lockRoom(db, roomId);
@@ -190,7 +190,7 @@ export class Reservations {
     });
   }
 
-  private async release(db: PoolClient, message: Message<'ReleaseReservation'>): Promise<string> {
+  private async release(db: SqlSession, message: Message<'ReleaseReservation'>): Promise<string> {
     const { reservationId, bookingId, roomId, quoteId } = message.payload;
     const keys = { reservationId, bookingId, roomId };
     await lockRoom(db, roomId);

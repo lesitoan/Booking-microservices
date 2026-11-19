@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Database } from '../../../../packages/technical/database';
 import { z } from 'zod';
 import { uuid } from '../../../../packages/contracts/http';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { DATABASE } from '../../../../packages/technical/database';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import { enqueue } from '../../../../packages/technical/messaging';
@@ -15,7 +15,7 @@ export const fixture = z.strictObject({
 });
 @Injectable()
 export class TestPaymentsService {
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(DATABASE) private readonly pool: Database) {}
   async store(input: z.infer<typeof fixture>) {
     const transfer = {
       ...decodeWebhook(Buffer.from(JSON.stringify(input.transfer))),

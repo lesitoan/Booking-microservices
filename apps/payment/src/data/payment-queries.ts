@@ -1,82 +1,68 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'pg';
+import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
 import { ApiError } from '../../../../packages/technical/http';
-import { refundReceipt } from './refunds';
 import type { paymentSearch } from '../dto/payment.dto';
-const refundFields =
-  'id AS "refundId",receipt_id AS "receiptId",booking_id AS "bookingId",amount::text,state,last_error AS "lastError",created_at AS "createdAt",updated_at AS "updatedAt"';
-const receiptFields =
-  'r.id AS "receiptId",r.disposition,r.mapping_state AS "mappingState",r.amount::text,r.direction,r.bank,right(r.account,4) AS "accountLast4",r.code,r.attempt_id AS "attemptId",r.bank_transaction_at AS "bankTransactionAt",r.observed_at AS "observedAt"';
-const missing = () => new ApiError(404, 'NOT_FOUND', 'Resource not found.');
+import type { Receipt, PaymentRefund } from '../generated/prisma/client';
+import { PaymentDatabase } from './payment-database';
 
-async function list(db: Pool, fields: string, from: string, query: z.infer<typeof paymentSearch>) {
-  const { page, pageSize, state } = query;
-  const result = await db.query<{ items: unknown[]; total: number }>(
-    'WITH records AS MATERIALIZED (SELECT ' +
-      fields +
-      ' FROM ' +
-      from +
-      ' WHERE ($1::text IS NULL OR state=$1)) SELECT (SELECT count(*)::int FROM records) AS total,' +
-      'coalesce(jsonb_agg(to_jsonb(p) ORDER BY p."createdAt" DESC),\'[]\') AS items FROM' +
-      ' (SELECT * FROM records ORDER BY "createdAt" DESC LIMIT $2 OFFSET $3) p',
-    [state ?? null, pageSize, (page - 1) * pageSize],
-  );
-  return { ...result.rows[0], page, pageSize };
-}
+const missing = () => new ApiError(404, 'NOT_FOUND', 'Resource not found.');
+const receiptView = (r: Receipt) => ({
+  receiptId: r.id, disposition: r.disposition, mappingState: r.mappingState,
+  amount: r.amount.toString(), direction: r.direction, bank: r.bank, accountLast4: r.account.slice(-4),
+  code: r.code, attemptId: r.attemptId, bankTransactionAt: r.bankTransactionAt, observedAt: r.observedAt,
+});
+const refundView = (r: PaymentRefund) => ({
+  refundId: r.id, receiptId: r.receiptId, bookingId: r.bookingId, amount: r.amount.toString(),
+  state: r.state, lastError: r.lastError, createdAt: r.createdAt, updatedAt: r.updatedAt,
+});
 
 @Injectable()
 export class PaymentQueries {
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
-  reviews(query: z.infer<typeof paymentSearch>) {
-    return list(
-      this.pool,
-      'v.id AS "reviewId",v.reason,v.state,v.created_at AS "createdAt",' + receiptFields,
-      'payment_reviews v JOIN receipts r ON r.id=v.receipt_id',
-      query,
-    );
+  constructor(private readonly database: PaymentDatabase) {}
+  async reviews({ page, pageSize, state }: z.infer<typeof paymentSearch>) {
+    return this.database.client.$transaction(async tx => {
+      const where = state ? { state } : {};
+      const total = await tx.paymentReview.count({ where });
+      const rows = await tx.paymentReview.findMany({ where, orderBy: { createdAt: 'desc' }, take: pageSize, skip: (page - 1) * pageSize });
+      const receipts = await tx.receipt.findMany({ where: { id: { in: rows.map(r => r.receiptId) } } });
+      const byId = new Map(receipts.map(r => [r.id, r]));
+      const items = rows.map(r => ({ reviewId: r.id, reason: r.reason, state: r.state, createdAt: r.createdAt, ...receiptView(byId.get(r.receiptId)!) }));
+      return { items, total, page, pageSize };
+    }, { isolationLevel: 'RepeatableRead' });
   }
   async receipt(id: string) {
-    const {
-      rows: [receipt],
-    } = await this.pool.query('SELECT ' + receiptFields + ' FROM receipts r WHERE id=$1', [id]);
-    if (!receipt) throw missing();
-    const aliases = await this.pool.query(
-      'SELECT namespace,provider_id AS "providerId" FROM provider_event_aliases WHERE receipt_id=$1',
-      [id],
-    );
-    const refunds = await this.pool.query(
-      'SELECT ' + refundFields + ' FROM payment_refunds WHERE receipt_id=$1',
-      [id],
-    );
-    return { ...receipt, aliases: aliases.rows, refund: refunds.rows[0] ?? null };
+    return this.database.client.$transaction(async tx => {
+      const receipt = await tx.receipt.findUnique({ where: { id } });
+      if (!receipt) throw missing();
+      const aliases = await tx.providerEventAlias.findMany({ where: { receiptId: id }, select: { namespace: true, providerId: true } });
+      const refund = await tx.paymentRefund.findUnique({ where: { receiptId: id } });
+      return { ...receiptView(receipt), aliases, refund: refund ? refundView(refund) : null };
+    }, { isolationLevel: 'RepeatableRead' });
   }
   async internalReceipt(id: string) {
-    const receipt = await refundReceipt(this.pool, id);
-    return {
-      receiptId: receipt.id,
-      amount: receipt.amount,
-      bookingId: receipt.booking_id,
-      disposition: receipt.disposition,
-      mappingState: receipt.mapping_state,
-      allocated: receipt.allocated,
-      refundableMappingReady: receipt.mapping_state === 'MAPPED',
-    };
+    return this.database.client.$transaction(async tx => {
+      const receipt = await tx.receipt.findUnique({ where: { id } });
+      if (!receipt) throw new ApiError(404, 'NOT_FOUND', 'Receipt not found.');
+      const [allocation, intent] = await Promise.all([
+        tx.receiptAllocation.findUnique({ where: { receiptId: id } }),
+        receipt.attemptId ? tx.paymentAttemptIntent.findUnique({ where: { id: receipt.attemptId } }) : null,
+      ]);
+      return { receiptId: id, amount: receipt.amount.toString(), bookingId: intent?.bookingId ?? null,
+        disposition: receipt.disposition, mappingState: receipt.mappingState, allocated: !!allocation,
+        refundableMappingReady: receipt.mappingState === 'MAPPED' };
+    }, { isolationLevel: 'RepeatableRead' });
   }
-  refunds(query: z.infer<typeof paymentSearch>) {
-    return list(this.pool, refundFields, 'payment_refunds', query);
+  async refunds({ page, pageSize, state }: z.infer<typeof paymentSearch>) {
+    const where = state ? { state } : {};
+    const [total, rows] = await this.database.client.$transaction([
+      this.database.client.paymentRefund.count({ where }),
+      this.database.client.paymentRefund.findMany({ where, orderBy: { createdAt: 'desc' }, take: pageSize, skip: (page - 1) * pageSize }),
+    ], { isolationLevel: 'RepeatableRead' });
+    return { items: rows.map(refundView), total, page, pageSize };
   }
   async refund(id: string) {
-    const {
-      rows: [data],
-    } = await this.pool.query(
-      'SELECT ' +
-        refundFields +
-        ',compensation_key AS "compensationKey",provider_id AS "providerRefundId" FROM payment_refunds WHERE id=$1',
-      [id],
-    );
-    if (!data) throw missing();
-    return data;
+    const refund = await this.database.client.paymentRefund.findUnique({ where: { id } });
+    if (!refund) throw missing();
+    return { ...refundView(refund), compensationKey: refund.compensationKey, providerRefundId: refund.providerId };
   }
 }

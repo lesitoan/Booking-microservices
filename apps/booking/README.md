@@ -9,3 +9,8 @@ Không quyết định lịch phòng thay Inventory, không sửa receipt/refund
 `booking.module.ts` đăng ký providers bằng NestJS DI. `entrypoints/*.controller.ts` xử lý HTTP; `application` điều phối booking và vận hành Saga; `data` giữ persistence và Saga worker; `core` giữ state machine. `bootstrap/booking-runtime.service.ts` quản lý messaging, jobs, readiness và shutdown qua NestJS lifecycle. Migration đặt trong `database/migrations`.
 
 Tham chiếu: [FR-BK / state machine](../../docs/requirements/SRS.md), [use cases](../../docs/requirements/USE_CASES.md), [messages](../../docs/contracts/MESSAGES.md).
+
+
+## Database
+
+Service dùng TypeORM. Entities ở `src/data/entities.ts`; `TypeOrmModule` đăng ký DataSource riêng với `synchronize: false`. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).

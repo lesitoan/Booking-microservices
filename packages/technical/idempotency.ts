@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlSession } from './database';
 import type { Request, Response } from 'express';
 import { uuid } from '../contracts/http';
 import { ApiError } from './http';
@@ -35,7 +35,7 @@ export type IdempotentResponse = {
 };
 
 export async function idempotent(
-  db: PoolClient,
+  db: SqlSession,
   scope: { actorId: string; operation: string; resource?: string; key: string; correlationId: string },
   input: unknown,
   work: () => Promise<{ status: number; data: unknown }>,

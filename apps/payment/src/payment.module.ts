@@ -1,7 +1,8 @@
+import type { Database } from '../../../packages/technical/database';
 import { PaymentRuntime } from './bootstrap/payment-runtime.service';
 import { Module } from '@nestjs/common';
-import type { Pool } from 'pg';
-import { DatabaseModule, DATABASE_POOL } from '../../../packages/technical/database.module';
+import { DATABASE } from '../../../packages/technical/database';
+import { PaymentDatabase } from './data/payment-database';
 import {
   HealthController,
   HttpModule,
@@ -14,6 +15,7 @@ import { Refunds } from './data/refunds';
 import { SePayApi } from './data/sepay-api';
 import { TestProvider } from './data/test-provider';
 import { PaymentQueries } from './data/payment-queries';
+import { PaymentReader } from './data/payment-reader';
 import { PaymentService } from './application/payment.service';
 import { PaymentOperationsService } from './application/payment-operations.service';
 import { TestPaymentsService } from './application/test-payments.service';
@@ -27,7 +29,7 @@ const testControllers =
   profile() === 'test' && process.env.PAYMENT_ADAPTER === 'test' ? [TestPaymentController] : [];
 
 @Module({
-  imports: [HttpModule, DatabaseModule.forService('payment')],
+  imports: [HttpModule],
   controllers: [
     PaymentController,
     PaymentAdminController,
@@ -36,16 +38,19 @@ const testControllers =
     ...testControllers,
   ],
   providers: [
+    PaymentDatabase,
+    { provide: DATABASE, useExisting: PaymentDatabase },
     PaymentService,
     PaymentOperationsService,
     PaymentQueries,
+    PaymentReader,
     PaymentRuntime,
     ...(testControllers.length ? [TestPaymentsService, TestPaymentGuard] : []),
     { provide: PAYMENT_PROVIDER, useFactory: providerSetup },
     {
       provide: PAYMENT_PROVIDER_API,
-      inject: [DATABASE_POOL, PAYMENT_PROVIDER],
-      useFactory: (pool: Pool, provider: ProviderSetup): PaymentProviderApi | null =>
+      inject: [DATABASE, PAYMENT_PROVIDER],
+      useFactory: (pool: Database, provider: ProviderSetup): PaymentProviderApi | null =>
         provider.mode === 'sandbox'
           ? new SePayApi(provider)
           : provider.mode === 'test'
@@ -54,14 +59,14 @@ const testControllers =
     },
     {
       provide: Reconciler,
-      inject: [DATABASE_POOL, PAYMENT_PROVIDER, PAYMENT_PROVIDER_API],
-      useFactory: (pool: Pool, provider: ProviderSetup, api: PaymentProviderApi | null) =>
+      inject: [DATABASE, PAYMENT_PROVIDER, PAYMENT_PROVIDER_API],
+      useFactory: (pool: Database, provider: ProviderSetup, api: PaymentProviderApi | null) =>
         api ? new Reconciler(pool, provider, api) : null,
     },
     {
       provide: Refunds,
-      inject: [DATABASE_POOL, PAYMENT_PROVIDER_API],
-      useFactory: (pool: Pool, api: PaymentProviderApi | null) =>
+      inject: [DATABASE, PAYMENT_PROVIDER_API],
+      useFactory: (pool: Database, api: PaymentProviderApi | null) =>
         api ? new Refunds(pool, api) : null,
     },
     { provide: SERVICE_RUNTIME, useExisting: PaymentRuntime },

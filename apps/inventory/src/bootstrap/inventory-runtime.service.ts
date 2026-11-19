@@ -4,8 +4,8 @@ import {
   type OnApplicationBootstrap,
   type BeforeApplicationShutdown,
 } from '@nestjs/common';
-import type { Pool } from 'pg';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import type { Database } from '../../../../packages/technical/database';
+import { DATABASE } from '../../../../packages/technical/database';
 import { startMessaging } from '../../../../packages/technical/messaging';
 import { startMetrics } from '../../../../packages/technical/metrics';
 import { Reservations } from '../data/reservations';
@@ -15,7 +15,7 @@ export class InventoryRuntime implements OnApplicationBootstrap, BeforeApplicati
   private broker?: ReturnType<typeof startMessaging>;
   private stopMetrics?: () => Promise<void>;
   constructor(
-    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    @Inject(DATABASE) private readonly pool: Database,
     private readonly reservations: Reservations,
   ) {}
   onApplicationBootstrap(): void {

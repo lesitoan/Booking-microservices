@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Database } from './database';
 
 type Worker = 'booking' | 'inventory' | 'payment';
 const extra: Record<Worker, string> = {
@@ -14,7 +14,7 @@ const extra: Record<Worker, string> = {
     "FROM payment_refunds WHERE state IN ('INTENT_STORED','SUBMITTING','PENDING','UNKNOWN')",
 };
 
-export function startMetrics(service: Worker, pool: Pool): () => Promise<void> {
+export function startMetrics(service: Worker, pool: Database): () => Promise<void> {
   let current: Promise<void> | undefined;
   const interval = setInterval(() => {
     if (current) return;

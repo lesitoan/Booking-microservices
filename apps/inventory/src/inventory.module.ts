@@ -1,6 +1,9 @@
 import { InventoryRuntime } from './bootstrap/inventory-runtime.service';
 import { Module } from '@nestjs/common';
-import { DatabaseModule } from '../../../packages/technical/database.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { DATABASE } from '../../../packages/technical/database';
+import { TypeOrmDatabase, typeOrmOptions } from '../../../packages/technical/typeorm-database';
+import { inventoryEntities } from './data/entities';
 import {
   HealthController,
   HttpModule,
@@ -14,7 +17,7 @@ import { CatalogAdminController } from './entrypoints/catalog-admin.controller';
 import { InventoryInternalController } from './entrypoints/inventory-internal.controller';
 
 @Module({
-  imports: [HttpModule, DatabaseModule.forService('inventory')],
+  imports: [HttpModule, TypeOrmModule.forRootAsync({ useFactory: () => ({ ...typeOrmOptions('inventory'), entities: inventoryEntities }) })],
   controllers: [
     CatalogController,
     CatalogAdminController,
@@ -22,6 +25,8 @@ import { InventoryInternalController } from './entrypoints/inventory-internal.co
     HealthController,
   ],
   providers: [
+    TypeOrmDatabase,
+    { provide: DATABASE, useExisting: TypeOrmDatabase },
     Catalog,
     Reservations,
     CatalogService,

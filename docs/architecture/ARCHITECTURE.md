@@ -109,6 +109,8 @@ docs/{requirements,architecture,contracts,adr,test-reports}/
 
 Bốn backend nghiệp vụ tổ chức theo `entrypoints/application/core/data/bootstrap`, có module NestJS, package workspace và migration riêng. Controller nhận HTTP qua decorator; application service điều phối use case; core giữ mô hình nghiệp vụ; data chứa truy vấn và adapter. NestJS dependency injection nối providers trong module. Worker khởi động bằng `OnApplicationBootstrap`, dừng bằng `BeforeApplicationShutdown`; pool PostgreSQL đóng trong `OnApplicationShutdown`.
 
+Identity và Payment dùng Prisma với schema/client riêng; Inventory và Booking dùng TypeORM với entity/DataSource riêng. CRUD dùng ORM; các câu SQL chuyên biệt chạy trên transaction của ORM. Migration SQL tiếp tục giữ constraint PostgreSQL và quyền theo database, TypeORM tắt synchronize.
+
 ### 5.1. Quy tắc phụ thuộc
 
 1. Entry points chuyển HTTP/message/job thành application command; không tính giá, giữ phòng hay sửa state bằng controller.

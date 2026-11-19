@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from '../../../../packages/technical/database';
 import { transaction } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import type { Transfer } from '../core/payment';
@@ -11,7 +11,7 @@ import { ProviderFailure, type SePayApi } from './sepay-api';
 type Job = { id: string; attempt_id: string | null; receipt_id: string | null; tries: number; scope: string; state: string };
 const local = (date: Date) => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
 
-export async function schedule(db: PoolClient, options: { attemptId?: string; receiptId?: string; customerId?: string } = {}) {
+export async function schedule(db: SqlSession, options: { attemptId?: string; receiptId?: string; customerId?: string } = {}) {
   const scope = options.attemptId ? 'attempt:' + options.attemptId : options.receiptId ? 'receipt:' + options.receiptId : 'global';
   const attempt = options.attemptId && await readAttempt(db, 'a.id', options.attemptId);
   if (options.attemptId && (!attempt || (options.customerId && attempt.owner_id !== options.customerId))) {
@@ -39,7 +39,7 @@ export class Reconciler {
   private loop?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private readonly pool: Pool, private readonly provider: ProviderSetup, private readonly api: TransactionReader) {}
+  constructor(private readonly pool: Database, private readonly provider: ProviderSetup, private readonly api: TransactionReader) {}
 
   start(): void {
     this.loop = setInterval(() => {

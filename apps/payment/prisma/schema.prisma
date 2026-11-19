@@ -1,0 +1,212 @@
+// SQL migrations remain authoritative for constraints, indexes and database roles.
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Outbox {
+  id         String    @id @db.Uuid
+  envelope   Json
+  createdAt  DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  leaseId    String?   @map("lease_id") @db.Uuid
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@map("outbox")
+}
+
+model InboxOperation {
+  operation   String   @id
+  fingerprint String
+  results     String[] @db.Uuid
+  processedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("processed_at") @db.Timestamptz(6)
+
+  @@map("inbox_operations")
+}
+
+model InboxDelivery {
+  id         String   @id @db.Uuid
+  operation  String
+  receivedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("received_at") @db.Timestamptz(6)
+
+  @@map("inbox_deliveries")
+}
+
+model PaymentAttemptIntent {
+  id                 String   @id @db.Uuid
+  bookingId          String   @unique @map("booking_id") @db.Uuid
+  sagaId             String   @map("saga_id") @db.Uuid
+  instructionsClosed Boolean  @default(false) @map("instructions_closed")
+  updatedAt          DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payment_attempt_intents")
+}
+
+model PaymentAttempt {
+  id            String   @id @db.Uuid
+  ownerId       String   @map("owner_id") @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  amount        BigInt
+  code          String   @unique
+  state         String
+  deadline      DateTime @db.Timestamptz(6)
+  createdAt     DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payment_attempts")
+}
+
+model Receipt {
+  id                String   @id @db.Uuid
+  amount            BigInt
+  direction         String
+  bank              String
+  account           String
+  code              String?
+  reference         String?
+  bankTransactionAt DateTime @map("bank_transaction_at") @db.Timestamptz(6)
+  observedAt        DateTime @map("observed_at") @db.Timestamptz(6)
+  attemptId         String?  @map("attempt_id") @db.Uuid
+  disposition       String
+  mappingState      String   @default("WEBHOOK_ONLY") @map("mapping_state")
+  apiTransactionId  String?  @unique @map("api_transaction_id") @db.Uuid
+  bankAccountId     String?  @map("bank_account_id") @db.Uuid
+
+  @@map("receipts")
+}
+
+model ProviderEventAlias {
+  namespace  String
+  providerId String  @map("provider_id")
+  receiptId  String  @map("receipt_id") @db.Uuid
+  verdict    Boolean
+
+  @@id([namespace, providerId])
+  @@map("provider_event_aliases")
+}
+
+model ReceiptAllocation {
+  id        String   @id @db.Uuid
+  attemptId String   @unique @map("attempt_id") @db.Uuid
+  receiptId String   @unique @map("receipt_id") @db.Uuid
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  @@map("receipt_allocations")
+}
+
+model PaymentReview {
+  id        String   @id @db.Uuid
+  receiptId String   @map("receipt_id") @db.Uuid
+  reason    String
+  state     String   @default("OPEN")
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([receiptId, reason])
+  @@map("payment_reviews")
+}
+
+model PaymentRefund {
+  id              String    @id @db.Uuid
+  receiptId       String    @unique @map("receipt_id") @db.Uuid
+  bookingId       String?   @map("booking_id") @db.Uuid
+  sagaId          String?   @map("saga_id") @db.Uuid
+  compensationKey String    @unique @map("compensation_key")
+  providerKey     String    @unique @map("provider_key")
+  amount          BigInt
+  state           String
+  providerId      String?   @unique @map("provider_id")
+  lastError       String?   @map("last_error")
+  tries           Int       @default(0)
+  nextRun         DateTime  @default(dbgenerated("clock_timestamp()")) @map("next_run") @db.Timestamptz(6)
+  leaseId         String?   @map("lease_id") @db.Uuid
+  leaseUntil      DateTime? @map("lease_until") @db.Timestamptz(6)
+  attentionSent   Boolean   @default(false) @map("attention_sent")
+  createdAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payment_refunds")
+}
+
+model PaymentReconcileJob {
+  id         String    @id @db.Uuid
+  scope      String
+  attemptId  String?   @map("attempt_id") @db.Uuid
+  receiptId  String?   @map("receipt_id") @db.Uuid
+  state      String    @default("QUEUED")
+  nextRun    DateTime  @default(dbgenerated("clock_timestamp()")) @map("next_run") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  leaseId    String?   @map("lease_id") @db.Uuid
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  tries      Int       @default(0)
+  lastError  String?   @map("last_error")
+  createdAt  DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  @@map("payment_reconcile_jobs")
+}
+
+model PaymentReconcileCursor {
+  singleton      Boolean  @id
+  providerCursor String?  @map("provider_cursor") @db.Uuid
+  checkedAt      DateTime @map("checked_at") @db.Timestamptz(6)
+
+  @@map("payment_reconcile_cursor")
+}
+
+model HttpIdempotency {
+  actorId     String   @map("actor_id") @db.Uuid
+  operation   String
+  resource    String
+  key         String   @db.Uuid
+  fingerprint String
+  status      Int
+  body        Json
+  createdAt   DateTime @map("created_at") @db.Timestamptz(6)
+
+  @@id([actorId, operation, resource, key])
+  @@map("http_idempotency")
+}
+
+model PaymentAudit {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String   @map("actor_id") @db.Uuid
+  operation  String
+  resourceId String   @map("resource_id") @db.Uuid
+  reason     String
+  result     String
+  createdAt  DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  @@map("payment_audit")
+}
+
+model TestProviderTransaction {
+  id       String @id @db.Uuid
+  transfer Json
+
+  @@map("test_provider_transactions")
+}
+
+model TestProviderRefund {
+  providerKey   String @id @map("provider_key")
+  id            String @unique @db.Uuid
+  transactionId String @map("transaction_id") @db.Uuid
+  amount        BigInt
+  calls         Int    @default(1)
+
+  @@map("test_provider_refunds")
+}
+
+model TestRuntimeFault {
+  point       String
+  messageType String    @map("message_type")
+  bookingId   String    @map("booking_id") @db.Uuid
+  firedAt     DateTime? @map("fired_at") @db.Timestamptz(6)
+  remaining   Int       @default(1)
+
+  @@id([point, messageType, bookingId])
+  @@map("test_runtime_faults")
+}

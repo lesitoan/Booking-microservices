@@ -1,20 +1,23 @@
+import { paymentSession } from './payment-session';
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlSession } from '../../../../packages/technical/database';
 import { enqueue } from '../../../../packages/technical/messaging';
 import { disposition, type Transfer, type TransferConfiguration } from '../core/payment';
 import { readAttempt } from './attempts';
 
 type Alias = { verdict: boolean; receipt_id: string };
 
-export async function receiptAlias(db: PoolClient, transfer: Transfer): Promise<Alias | undefined> {
-  const { rows } = await db.query<Alias>('SELECT verdict,receipt_id FROM provider_event_aliases WHERE namespace=$1 AND provider_id=$2',
-    [transfer.namespace, transfer.providerId]);
-  return rows[0];
+export async function receiptAlias(db: SqlSession, transfer: Transfer): Promise<Alias | undefined> {
+  const alias = await paymentSession(db).providerEventAlias.findUnique({
+    where: { namespace_providerId: { namespace: transfer.namespace, providerId: transfer.providerId } },
+  });
+  return alias ? { verdict: alias.verdict, receipt_id: alias.receiptId } : undefined;
 }
 
-export async function recordAlias(db: PoolClient, transfer: Transfer, receipt: string, verdict: boolean) {
-  await db.query('INSERT INTO provider_event_aliases(namespace,provider_id,receipt_id,verdict) VALUES ($1,$2,$3,$4)',
-    [transfer.namespace, transfer.providerId, receipt, verdict]);
+export async function recordAlias(db: SqlSession, transfer: Transfer, receipt: string, verdict: boolean) {
+  await paymentSession(db).providerEventAlias.create({
+    data: { namespace: transfer.namespace, providerId: transfer.providerId, receiptId: receipt, verdict },
+  });
 }
 
 type MappingMatch = { id: string; disposition: string; mapping_state: string; same_source: boolean; other_source: boolean };
@@ -31,7 +34,7 @@ export function transferIdentity(transfer: Transfer, config: TransferConfigurati
 }
 
 export async function receive(
-  db: PoolClient, transfer: Transfer, config: TransferConfiguration, correlationId?: string,
+  db: SqlSession, transfer: Transfer, config: TransferConfiguration, correlationId?: string,
   options: { forceReview?: boolean } = {},
 ): Promise<boolean> {
   const group = transferIdentity(transfer, config);

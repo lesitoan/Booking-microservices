@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { ConfirmChannel, ConsumeMessage } from 'amqplib';
-import type { Pool, PoolClient } from 'pg';
+import type { Database, SqlSession } from './database';
 import { decode, routeFor, type Message, type MessageType, type Payload } from '../contracts/events/messages';
 import { brokerConnection, brokerUrl } from './broker';
 import { transaction } from './db';
@@ -9,11 +9,11 @@ import { fingerprint } from './idempotency';
 import { checkpoint, failBeforeConsume, paused } from './faults';
 
 type Worker = 'inventory' | 'payment' | 'booking';
-type Handler = (db: PoolClient, message: Message) => Promise<string[]>;
+type Handler = (db: SqlSession, message: Message) => Promise<string[]>;
 type Connection = Awaited<ReturnType<typeof brokerConnection>>;
 
 export async function enqueue<T extends MessageType>(
-  db: PoolClient, type: T, operationKey: string, payload: Payload<T>,
+  db: SqlSession, type: T, operationKey: string, payload: Payload<T>,
   context: { correlationId: string; causationId?: string; deadline?: string },
 ): Promise<string> {
   const name = type + '.v1';
@@ -28,7 +28,7 @@ export async function enqueue<T extends MessageType>(
   return messageId;
 }
 
-export function result<T extends MessageType>(db: PoolClient, source: Message, type: T, payload: Payload<T>) {
+export function result<T extends MessageType>(db: SqlSession, source: Message, type: T, payload: Payload<T>) {
   return enqueue(db, type, 'result:' + source.operationKey, payload, {
     correlationId: source.correlationId, causationId: source.messageId,
   });
@@ -36,7 +36,7 @@ export function result<T extends MessageType>(db: PoolClient, source: Message, t
 
 class MessageConflict extends Error {}
 
-async function consume(pool: Pool, message: Message, handler: Handler): Promise<void> {
+async function consume(pool: Database, message: Message, handler: Handler): Promise<void> {
   await transaction(pool, async db => {
     const operation = [message.producer, message.type, message.operationKey].join(':');
     const delivery = await db.query(
@@ -95,14 +95,14 @@ class Publisher {
   }
 }
 
-async function releaseLease(pool: Pool, id: string, leaseId: string, sent: boolean): Promise<void> {
+async function releaseLease(pool: Database, id: string, leaseId: string, sent: boolean): Promise<void> {
   await pool.query(
     'UPDATE outbox SET lease_id=NULL,lease_until=NULL,sent_at=CASE WHEN $3 THEN clock_timestamp() ELSE sent_at END WHERE id=$1 AND lease_id=$2',
     [id, leaseId, sent],
   );
 }
 
-async function relay(pool: Pool, publisher: Publisher, worker: Worker): Promise<void> {
+async function relay(pool: Database, publisher: Publisher, worker: Worker): Promise<void> {
   const leaseId = randomUUID();
   const { rows } = await pool.query<{ id: string; envelope: Message }>(
     'WITH batch AS (SELECT id FROM outbox WHERE sent_at IS NULL AND (lease_until IS NULL OR lease_until <= clock_timestamp())' +
@@ -134,7 +134,7 @@ function log(worker: Worker, code: string, messageId?: string): void {
   process.stderr.write(JSON.stringify({ level: 'warn', service: worker, code, messageId }) + '\n');
 }
 
-export function startMessaging(worker: Worker, pool: Pool, handler: Handler) {
+export function startMessaging(worker: Worker, pool: Database, handler: Handler) {
   brokerUrl(worker);
   const queue = worker + (worker === 'booking' ? '.results.v1' : '.commands.v1');
   const controller = new AbortController();

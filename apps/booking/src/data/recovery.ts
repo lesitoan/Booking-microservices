@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlSession } from '../../../../packages/technical/database';
 import type { Message } from '../../../../packages/contracts/events/messages';
 import { enqueue } from '../../../../packages/technical/messaging';
 import type { Booking, Saga } from './bookings';
@@ -7,14 +7,14 @@ import type { Booking, Saga } from './bookings';
 type RefundResult = Message<'RefundSucceeded' | 'RefundPending' | 'RefundRequiresAttention'>;
 type Recovery = { id: string; receipt_id: string; amount: string; compensation_key: string; state: string };
 
-export async function stageRecovery(db: PoolClient, booking: Booking, receiptId: string, amount: string) {
+export async function stageRecovery(db: SqlSession, booking: Booking, receiptId: string, amount: string) {
   await db.query(
     "INSERT INTO booking_recovery(id,booking_id,receipt_id,compensation_key,amount,state) VALUES ($1,$2,$3,$4,$5,'WAIT_CLOSE') ON CONFLICT(receipt_id) DO NOTHING",
     [randomUUID(), booking.id, receiptId, 'booking-refund:' + receiptId, amount],
   );
 }
 
-export async function issueRefunds(db: PoolClient, booking: Booking, saga: Saga): Promise<string[]> {
+export async function issueRefunds(db: SqlSession, booking: Booking, saga: Saga): Promise<string[]> {
   if (booking.state === 'CONFIRMED' || !booking.reservation_proof || !booking.instructions_closed) return [];
   const proof = booking.reservation_proof;
   const { rows } = await db.query<Recovery>(
@@ -38,7 +38,7 @@ export async function issueRefunds(db: PoolClient, booking: Booking, saga: Saga)
   return messages;
 }
 
-export async function applyRefund(db: PoolClient, booking: Booking, saga: Saga, message: RefundResult): Promise<void> {
+export async function applyRefund(db: SqlSession, booking: Booking, saga: Saga, message: RefundResult): Promise<void> {
   const payload = message.payload;
   const { rows: [record] } = await db.query<Recovery>(
     'SELECT id,receipt_id,amount::text,compensation_key,state FROM booking_recovery WHERE booking_id=$1 AND receipt_id=$2 AND compensation_key=$3 FOR UPDATE',

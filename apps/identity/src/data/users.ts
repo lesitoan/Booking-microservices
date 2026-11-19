@@ -1,100 +1,81 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { DATABASE_POOL } from '../../../../packages/technical/database.module';
+import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
-import type { Pool } from 'pg';
-import { sqlCode, transaction } from '../../../../packages/technical/db';
+import { sqlCode } from '../../../../packages/technical/db';
 import { ApiError } from '../../../../packages/technical/http';
 import { sessionSeconds, type User } from '../core/identity';
+import { IdentityDatabase } from './identity-database';
 
-type StoredUser = User & { passwordHash: string };
-const record = 'id, email, display_name AS "displayName", role';
+const publicUser = { id: true, email: true, displayName: true, role: true } as const;
 const wrapHash = (password: string) => hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const makeToken = () => randomBytes(32).toString('base64url');
+const userView = (user: { id: string; email: string; displayName: string; role: string }): User => ({ ...user, role: user.role as User['role'] });
 
 @Injectable()
 export class Users {
-  async serviceScopes(audience: string): Promise<string[]> {
-    const { rows } = await this.db.query<{ scopes: Record<string, string[]> }>("SELECT scopes FROM service_clients WHERE id='booking'");
-    return rows[0]?.scopes[audience] ?? [];
-  }
-
   private readonly unknownPasswordHash = wrapHash(randomBytes(32).toString('hex'));
+  constructor(private readonly database: IdentityDatabase) {}
 
-  constructor(@Inject(DATABASE_POOL) readonly db: Pool) {}
-
-  createAdmin(email: string, displayName: string, password: string): Promise<User> {
-    return this.create(email, displayName, password, 'ADMIN');
+  async serviceScopes(audience: string): Promise<string[]> {
+    const client = await this.database.client.serviceClient.findUnique({ where: { id: 'booking' } });
+    const scopes = client?.scopes as Record<string, string[]> | undefined;
+    return scopes?.[audience] ?? [];
   }
-
-  register(email: string, displayName: string, password: string): Promise<User> {
-    return this.create(email, displayName, password, 'CUSTOMER');
-  }
-
+  createAdmin(email: string, displayName: string, password: string): Promise<User> { return this.create(email, displayName, password, 'ADMIN'); }
+  register(email: string, displayName: string, password: string): Promise<User> { return this.create(email, displayName, password, 'CUSTOMER'); }
   private async create(email: string, displayName: string, password: string, role: User['role']): Promise<User> {
     try {
-      return (await this.db.query<User>(
-        'INSERT INTO users(id,email,display_name,password_hash,role) VALUES ($1,$2,$3,$4,$5) RETURNING ' + record,
-        [randomUUID(), email, displayName, await wrapHash(password), role],
-      )).rows[0];
+      return userView(await this.database.client.user.create({
+        data: { id: randomUUID(), email, displayName, passwordHash: await wrapHash(password), role }, select: publicUser,
+      }));
     } catch (error) {
       if (sqlCode(error) === '23505') throw new ApiError(409, 'EMAIL_ALREADY_EXISTS', 'Email is already registered.');
       throw error;
     }
   }
-
   async get(id: string): Promise<User> {
-    const { rows } = await this.db.query<User>('SELECT ' + record + ' FROM users WHERE id=$1', [id]);
-    if (!rows[0]) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
-    return rows[0];
+    const user = await this.database.client.user.findUnique({ where: { id }, select: publicUser });
+    if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
+    return userView(user);
   }
-
   async login(email: string, password: string): Promise<{ user: User; refresh: string; maxAge: number }> {
-    const { rows } = await this.db.query<StoredUser>(
-      'SELECT ' + record + ',password_hash AS "passwordHash" FROM users WHERE email=$1', [email],
-    );
-    const found = rows[0];
+    const found = await this.database.client.user.findUnique({ where: { email } });
     const valid = await verify(found?.passwordHash ?? await this.unknownPasswordHash, password);
     if (!found || !valid) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is invalid.');
-    const { passwordHash: _hash, ...user } = found;
-    const refresh = makeToken();
-    const family = randomUUID();
-    await transaction(this.db, async client => {
-      await client.query('INSERT INTO refresh_families(id,user_id,expires_at) VALUES ($1,$2,clock_timestamp()+$3*interval \'1 second\')',
-        [family, user.id, sessionSeconds]);
-      await client.query('INSERT INTO refresh_tokens(token_hash,family_id) VALUES ($1,$2)', [tokenHash(refresh), family]);
-      await client.query("INSERT INTO identity_audit(action,user_id,family_id) VALUES ('LOGIN',$1,$2)", [user.id, family]);
+    const user = userView({ id: found.id, email: found.email, displayName: found.displayName, role: found.role });
+    const refresh = makeToken(), familyId = randomUUID();
+    await this.database.client.$transaction(async tx => {
+      const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>('SELECT clock_timestamp() AS now');
+      await tx.refreshFamily.create({ data: { id: familyId, userId: user.id, expiresAt: new Date(now.getTime() + sessionSeconds * 1000) } });
+      await tx.refreshToken.create({ data: { tokenHash: tokenHash(refresh), familyId } });
+      await tx.identityAudit.create({ data: { action: 'LOGIN', userId: user.id, familyId } });
     });
     return { user, refresh, maxAge: sessionSeconds * 1000 };
   }
-
   async rotate(previous: string, revoke: boolean): Promise<{ user: User; refresh: string; maxAge: number } | null> {
     const previousHash = tokenHash(previous);
-    return transaction(this.db, async client => {
-      const token = (await client.query<{ family_id: string }>('SELECT family_id FROM refresh_tokens WHERE token_hash=$1', [previousHash])).rows[0];
+    return this.database.client.$transaction(async tx => {
+      const token = await tx.refreshToken.findUnique({ where: { tokenHash: previousHash } });
       if (!token) return null;
-      const { rows } = await client.query<{ user_id: string; revoked_at: Date | null }>(
-        'SELECT user_id,revoked_at FROM refresh_families WHERE id=$1 FOR UPDATE', [token.family_id],
-      );
-      const family = rows[0];
+      // Serialize every refresh/revocation in the same family before reading token state.
+      const [family] = await tx.$queryRawUnsafe<{ id: string; user_id: string; revoked_at: Date | null; expires_at: Date }[]>
+        ('SELECT id,user_id,revoked_at,expires_at FROM refresh_families WHERE id=$1::uuid FOR UPDATE', token.familyId);
       if (!family || family.revoked_at) return null;
-      const state = (await client.query<{ used_at: Date | null; milliseconds: number }>(
-        'SELECT t.used_at, floor(extract(epoch FROM (f.expires_at-clock_timestamp()))*1000)::integer AS milliseconds ' +
-        'FROM refresh_tokens t JOIN refresh_families f ON f.id=t.family_id WHERE t.token_hash=$1', [previousHash],
-      )).rows[0];
-      if (revoke || state.used_at) {
-        await client.query('UPDATE refresh_families SET revoked_at=clock_timestamp() WHERE id=$1', [token.family_id]);
-        await client.query('INSERT INTO identity_audit(action,user_id,family_id) VALUES ($1,$2,$3)',
-          [revoke ? 'LOGOUT' : 'REFRESH_REUSE', family.user_id, token.family_id]);
+      const state = await tx.refreshToken.findUniqueOrThrow({ where: { tokenHash: previousHash } });
+      const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>('SELECT clock_timestamp() AS now');
+      if (revoke || state.usedAt) {
+        await tx.refreshFamily.update({ where: { id: family.id }, data: { revokedAt: now } });
+        await tx.identityAudit.create({ data: { action: revoke ? 'LOGOUT' : 'REFRESH_REUSE', userId: family.user_id, familyId: family.id } });
         return null;
       }
-      if (state.milliseconds <= 0) return null;
+      const maxAge = family.expires_at.getTime() - now.getTime();
+      if (maxAge <= 0) return null;
       const refresh = makeToken();
-      await client.query('UPDATE refresh_tokens SET used_at=clock_timestamp() WHERE token_hash=$1', [previousHash]);
-      await client.query('INSERT INTO refresh_tokens(token_hash,family_id) VALUES ($1,$2)', [tokenHash(refresh), token.family_id]);
-      const user = (await client.query<User>('SELECT ' + record + ' FROM users WHERE id=$1', [family.user_id])).rows[0];
-      return { user, refresh, maxAge: state.milliseconds };
-    });
+      await tx.refreshToken.update({ where: { tokenHash: previousHash }, data: { usedAt: now } });
+      await tx.refreshToken.create({ data: { tokenHash: tokenHash(refresh), familyId: family.id } });
+      const user = await tx.user.findUniqueOrThrow({ where: { id: family.user_id }, select: publicUser });
+      return { user: userView(user), refresh, maxAge };
+    }, { maxWait: 2000, timeout: 10000 });
   }
 }

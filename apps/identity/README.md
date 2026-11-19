@@ -9,3 +9,8 @@ Identity quản lý tài khoản, xác thực, phiên và service client. Custom
 Không sở hữu phòng/booking/payment; không service nào khác đọc users DB trực tiếp.
 
 Tham chiếu: [FR-AU / NFR security](../../docs/requirements/SRS.md), [UC-01](../../docs/requirements/USE_CASES.md), [API](../../docs/contracts/HTTP_API.md).
+
+
+## Database
+
+Service dùng Prisma. Schema ở `prisma/schema.prisma`, provider ở `src/data/identity-database.ts`; client được sinh riêng khi build. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).

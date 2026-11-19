@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Database } from '../../../../packages/technical/database';
 
 import type { Transfer } from '../core/payment';
 import { ProviderFailure, type RefundCall, type RefundInput } from './sepay-api';
@@ -7,7 +7,7 @@ import { ProviderFailure, type RefundCall, type RefundInput } from './sepay-api'
 type StoredTransfer = Transfer & { refundOutcome?: 'timeout-after-submit' | 'rejected' };
 
 export class TestProvider {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database) {}
 
   async transactions(query: Record<string, string>): Promise<{ rows: Transfer[]; cursor: string | undefined }> {
     const { rows } = await this.pool.query<{ transfer: StoredTransfer }>(

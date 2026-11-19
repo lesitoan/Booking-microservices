@@ -13,3 +13,8 @@ Không tính giá mùa/lịch phòng, không chứa Saga coordinator. Không t�
 Thư mục: `src/entrypoints`, `src/core`, `src/data`, `src/bootstrap`, `database/migrations`, `test`. Adapter con chỉ thêm khi bắt đầu triển khai.
 
 Tham chiếu: [FR-PY / BR tài chính](../../docs/requirements/SRS.md), [API](../../docs/contracts/HTTP_API.md), evidence SePay (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git). Spike cũ không phải code service này.
+
+
+## Database
+
+Service dùng Prisma. Schema ở `prisma/schema.prisma`, provider ở `src/data/payment-database.ts`; client được sinh riêng khi build. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).

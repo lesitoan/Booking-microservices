@@ -1,6 +1,7 @@
 import { IdentityRuntime } from './bootstrap/identity-runtime.service';
 import { Module } from '@nestjs/common';
-import { DatabaseModule } from '../../../packages/technical/database.module';
+import { DATABASE } from '../../../packages/technical/database';
+import { IdentityDatabase } from './data/identity-database';
 import {
   HealthController,
   HttpModule,
@@ -12,9 +13,11 @@ import { AuthController, ServiceTokensController } from './entrypoints/auth.cont
 import { SameOriginGuard, ServiceCredentialsGuard } from './entrypoints/auth.guards';
 
 @Module({
-  imports: [HttpModule, DatabaseModule.forService('identity')],
+  imports: [HttpModule],
   controllers: [AuthController, ServiceTokensController, HealthController],
   providers: [
+    IdentityDatabase,
+    { provide: DATABASE, useExisting: IdentityDatabase },
     Users,
     AuthService,
     SameOriginGuard,
