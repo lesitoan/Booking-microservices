@@ -24,14 +24,14 @@ npm test
 docker build -t booking-inventory:my-version .
 ```
 
-Mỗi service có Dockerfile, package-lock.json, .dockerignore, .env.example, tsconfig và migration riêng. Compose chỉ ghép các image. Biến `IDENTITY_IMAGE_TAG`, `INVENTORY_IMAGE_TAG`, `BOOKING_IMAGE_TAG`, `PAYMENT_IMAGE_TAG`, `GATEWAY_IMAGE_TAG` chọn phiên bản độc lập. Khi có image mới, cập nhật đúng service; không cần rebuild các service còn lại.
+Mỗi service có Dockerfile, package-lock.json, .dockerignore, .env.example, tsconfig và mã migration riêng. Compose chỉ ghép các image. Biến `IDENTITY_IMAGE_TAG`, `INVENTORY_IMAGE_TAG`, `BOOKING_IMAGE_TAG`, `PAYMENT_IMAGE_TAG`, `GATEWAY_IMAGE_TAG` chọn phiên bản độc lập. Khi có image mới, cập nhật đúng service; không cần rebuild các service còn lại.
 
 ```sh
 docker compose --env-file config/test/.env build inventory
 docker compose --env-file config/test/.env up -d --no-deps inventory
 ```
 
-Nếu phiên bản có migration mới, chạy job `inventory-migrate` trước khi cập nhật runtime. Mỗi job chỉ nhận credential migration của database tương ứng. Các service đợi riêng migration của mình; Gateway và Nginx không buộc các backend khởi động lại theo.
+Nếu phiên bản có migration mới, chạy job `inventory-migrate` trước khi cập nhật runtime. Mỗi job dùng cùng file env và cùng tài khoản database với runtime của service tương ứng. Các service đợi riêng migration của mình; Gateway và Nginx không buộc các backend khởi động lại theo.
 
 ## Module và database
 
@@ -55,7 +55,7 @@ Nginx dùng Docker DNS để cập nhật địa chỉ replica và round-robin H
 
 ## Cấu hình phát triển với hạ tầng remote
 
-Mỗi service sở hữu đầy đủ `apps/<service>/.env.dev`, có cùng danh sách biến với `.env.example`. Bốn service nghiệp vụ có `.env.migration` và `.env.migration.example` riêng; runtime không đọc credential migration. Gateway không giữ cấu hình chung của backend khác.
+Mỗi service sở hữu đầy đủ `apps/<service>/.env.dev`, có cùng danh sách biến với `.env.example`. API và migration dùng chung một `*_DATABASE_URL` trong `.env.dev`; không có file `.env.migration` hay URL migration riêng. Mỗi service vẫn sở hữu một database/tài khoản riêng với đủ quyền DDL và đọc/ghi dữ liệu. Gateway không giữ cấu hình chung của backend khác.
 
 `pnpm infra:env dev` tạo hoặc nâng cấp các file cũ, giữ nguyên credential và các tùy chỉnh đã nằm trong đúng service. Sau khi nâng cấp, đổi port/URL/JWT/CORS của một service không thay cấu hình service khác. Có thể chép riêng service và chạy:
 
@@ -67,7 +67,7 @@ npm run migrate:dev
 npm run dev
 ```
 
-Cấu hình mẫu dùng Identity 8081, Inventory 8082, Booking 8083, Payment 8084 và Gateway 8080 trên máy. `npm run dev` chỉ đọc `.env.dev` trong thư mục đó. `npm run migrate:dev` chỉ đọc `.env.migration`. Một service có thể chạy khi thiếu file env của tất cả service khác, miễn các dependency bên ngoài theo URL của nó đang hoạt động. Biến được export trong shell có độ ưu tiên cao hơn file, theo quy tắc Node `--env-file`.
+Cấu hình mẫu dùng Identity 8081, Inventory 8082, Booking 8083, Payment 8084 và Gateway 8080 trên máy. `npm run dev` chỉ đọc `.env.dev` trong thư mục đó. `npm run migrate:dev` cũng đọc `.env.dev` và dùng đúng tài khoản của API. Một service có thể chạy khi thiếu file env của tất cả service khác, miễn các dependency bên ngoài theo URL của nó đang hoạt động. Biến được export trong shell có độ ưu tiên cao hơn file, theo quy tắc Node `--env-file`.
 
 `config/dev/.env` chỉ chứa cấu hình ghép hệ thống (project name, published port, profile, đường dẫn file/image). Compose cho hạ tầng remote:
 
@@ -75,9 +75,9 @@ Cấu hình mẫu dùng Identity 8081, Inventory 8082, Booking 8083, Payment 808
 docker compose --env-file config/dev/.env up -d --wait
 ```
 
-Compose chỉ ghi đè bind/port và địa chỉ HTTP trong mạng container. JWT issuer, CORS, profile ứng dụng, service secret, database và broker được đọc từ env riêng của từng service. Với TLS, cấu hình `NODE_EXTRA_CA_CERTS` trong env runtime/migration để chạy riêng; `REMOTE_CA_FILE` trong file topology dùng để mount CA vào container. Không tắt kiểm tra TLS.
+Compose chỉ ghi đè bind/port và địa chỉ HTTP trong mạng container. JWT issuer, CORS, profile ứng dụng, service secret, database và broker được đọc từ env riêng của từng service. Với TLS, cấu hình `NODE_EXTRA_CA_CERTS` trong env của từng service để chạy riêng; `REMOTE_CA_FILE` trong file topology dùng để mount CA vào container. Không tắt kiểm tra TLS.
 
-Profile test/benchmark cũng tạo file runtime đầy đủ `config/<profile>/.env.<service>` và file migration riêng. Các file cũ gộp credential chỉ còn là đầu vào chuyển đổi, không được launcher/runtime đọc.
+Profile test/benchmark cũng dùng một file `config/<profile>/.env.<service>` cho cả API và migration. Khi nâng cấp env cũ, generator chọn URL của tài khoản sở hữu schema (migration cũ) nếu có, kiểm tra cùng host/port/database, ghi thành `*_DATABASE_URL` rồi xóa file migration đã gộp. Không đổi dữ liệu hoặc mật khẩu; các tài khoản PostgreSQL cũ chưa được xóa tự động.
 
 ## Kiểm thử
 
@@ -133,3 +133,5 @@ Benchmark availability dùng volume và Gateway riêng ở cổng 18081, giữ r
 Log JSON HTTP có `correlationId`, status và `durationMs`. Booking ghi riêng thời gian đọc quote từ Inventory. Inventory, Booking và Payment ghi các số đếm outbox và nghiệp vụ theo chu kỳ 30 giây. Dùng timeline Saga để theo message ID và dùng `rabbitmqctl list_queues -p booking name messages` bên trong broker để kiểm tra độ sâu retry/DLQ.
 
 Bằng chứng kiểm thử sau khi tách service nằm trong [báo cáo tách service](SERVICE_ISOLATION_REPORT.md).
+
+Lệnh dev/migrate của mỗi service nạp `.env.dev` trước khi tạo tiến trình Node ứng dụng. Điều này bảo đảm `NODE_EXTRA_CA_CERTS` có hiệu lực ngay khi Node khởi động; biến được export trong shell vẫn có độ ưu tiên cao hơn file. Runner nằm riêng trong `apps/<service>/scripts`, không phụ thuộc launcher root.

@@ -36,3 +36,11 @@ Lệnh tái kiểm tra và cập nhật từng service ở [DEVELOPMENT](DEVELOP
 Mỗi service hiện sở hữu runtime env đầy đủ, khớp danh sách biến với `.env.example`; bốn service nghiệp vụ có `.env.migration.example` riêng. Launcher chỉ chuyển nguyên cấu hình của từng service, không lấy JWT/CORS/secret từ Gateway. Identity admin có thể chạy mà không cần env của service khác. Compose chỉ ánh xạ mạng container và CA; cấu hình topology ở `config/dev/.env`.
 
 Đã nâng cấp file dev/test hiện có và đối chiếu giữ nguyên credential. Kiểm thử sau cập nhật: 5 boundary của service, 15 bài contract/env/architecture và 32/32 integration đạt. Gateway đã được khởi động trực tiếp với `.env.dev` của nó và trả HTTP 200 tại `/health/live`; tiến trình kiểm tra đã dừng. Stack test tiếp tục healthy tại cổng 18080.
+
+## Cập nhật một tài khoản cho API và migration — 19/11/2026
+
+Cấu hình hiện hành thay thế cơ chế env migration riêng: mỗi service chỉ có `.env.dev` và một `*_DATABASE_URL` dùng cho cả API lẫn migration. Compose migration job cũng đọc cùng file env. Cấu hình cũ được gộp bằng cách chọn URL của schema owner; không đổi database, mật khẩu hoặc dữ liệu. Các role cũ không còn được dùng trong cấu hình nhưng chưa bị xóa khỏi PostgreSQL. Cài mới chỉ tạo một role/database cho từng service.
+
+Đã build năm backend và rebuild bốn image có thay đổi migration. Kiểm thử đạt: 5 boundary service, 19 bài contract/env/architecture và 36/36 integration. Bốn bài mới xác nhận tài khoản runtime không phải superuser và có thể tạo/sửa bảng trong transaction rồi rollback. Cả bốn lệnh `npm run migrate:dev` đã chạy thành công trên database dev với URL chung.
+
+Runner dev riêng từng service nạp `.env.dev` trước khi Node khởi động để `NODE_EXTRA_CA_CERTS` có hiệu lực; TLS vẫn được xác minh. Placeholder CA rỗng được tạo trong thư mục cấu hình local, không cần file placeholder trong source.
