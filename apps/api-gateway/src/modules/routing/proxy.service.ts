@@ -5,9 +5,9 @@ import {
   profile,
   services,
   serviceUrl,
-} from '../../../../packages/technical/config';
-import { ApiError } from '../../../../packages/technical/http';
-import { actor } from '../../../../packages/technical/auth';
+} from '../../platform/config';
+import { ApiError } from '../../platform/http';
+import { actor } from '../../platform/auth';
 import { upstreamFor } from './routes';
 
 const forwardHeaders = [

@@ -1,7 +1,7 @@
 import { All, Controller, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { PlainResponse } from '../../../../packages/technical/nest-http';
-import { GatewayService } from './proxy';
+import { PlainResponse } from '../../platform/nest-http';
+import { GatewayService } from './proxy.service';
 
 @Controller()
 @PlainResponse()

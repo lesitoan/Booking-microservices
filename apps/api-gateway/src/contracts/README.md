@@ -1,0 +1,1 @@
+Wire contract v1 snapshot owned by this service. Runtime imports stay inside this service. Changes must retain HTTP and message compatibility with consumers; system contract tests compare the snapshots.

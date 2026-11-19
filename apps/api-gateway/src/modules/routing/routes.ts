@@ -1,4 +1,4 @@
-import type { Service } from '../../../../packages/technical/config';
+import type { Service } from '../../platform/config';
 
 const id = '[0-9a-fA-F-]{36}';
 const v1 = '/api/v1';
