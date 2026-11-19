@@ -43,7 +43,7 @@ test('remote services receive only their configuration and shared settings', () 
   const scoped = env => Object.fromEntries(Object.entries(env).filter(([name]) => serviceVariables.test(name)));
   assert.deepEqual(scoped(applications.identity), {
     IDENTITY_DATABASE_URL: 'identity-app', IDENTITY_SIGNING_KEY_B64: 'jwt-signing',
-    BOOKING_SERVICE_SECRET: 'service-auth', DEMO_ADMIN_PASSWORD: 'demo-password',
+    BOOKING_SERVICE_SECRET: 'service-auth',
   });
   assert.deepEqual(scoped(applications.inventory), {
     INVENTORY_DATABASE_URL: 'inventory-app', INVENTORY_BROKER_URL: 'inventory-broker',
@@ -81,6 +81,10 @@ test('moves existing remote configuration into the app dev files', t => {
   const generator = fileURLToPath(new URL('../../infra/docker/prepare-env.mjs', import.meta.url));
   const legacy = [
     'APP_PROFILE=dev',
+    'DEMO_ADMIN_EMAIL=admin@example.test',
+    'DEMO_ADMIN_PASSWORD=test-admin-password',
+    'DEMO_CUSTOMER_EMAIL=customer@example.test',
+    'DEMO_CUSTOMER_PASSWORD=test-customer-password',
     'IDENTITY_SIGNING_KEY_B64=existing-jwt-signing',
     'PAYMENT_DATABASE_URL=existing-db',
     'PAYMENT_MIGRATION_URL=existing-migration',
@@ -91,6 +95,7 @@ test('moves existing remote configuration into the app dev files', t => {
   execFileSync(process.execPath, [generator, 'remote'], { cwd: directory });
 
   const settings = readEnvFiles(devEnvGroups, directory);
+  assert.equal(Object.keys(settings).some(key => key.startsWith('DEMO_')), false);
   assert.equal(settings.IDENTITY_SIGNING_KEY_B64, 'existing-jwt-signing');
   assert.equal(settings.SEPAY_BANK_NAME, 'Test Bank #1');
   const { applications, migration } = createRemoteEnvironment(settings, {});

@@ -114,7 +114,7 @@ Mỗi BR được bao phủ bởi các ca trong bảng 2; khi thay BR phải xá
 3. Timeline có correlationId, sagaId, command/result và commit/ACK fault point.
 4. Báo cáo các ca trên với evidence path; ca chưa đạt có giải thích và giới hạn công khai.
 5. Báo cáo benchmark gồm môi trường, script/inputs/raw results và đối chiếu mục tiêu.
-6. Hướng dẫn chạy sạch, migration/seed, tài khoản demo không chứa credential provider.
+6. Hướng dẫn chạy sạch, migration và luồng tạo tài khoản Admin, Customer.
 
 ## 7. Phương pháp kiểm thử
 

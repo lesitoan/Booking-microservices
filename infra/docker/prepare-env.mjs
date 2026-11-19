@@ -18,6 +18,7 @@ const profile = dev ? 'dev' : 'test';
 const groups = dev ? devEnvGroups : envGroups(mode);
 const existingDevFile = dev && Object.keys(groups).find(existsSync);
 if (existingDevFile) throw Error(existingDevFile + ' already exists. Edit the dev files directly.');
+const legacyAccountKeys = new Set(['DEMO_ADMIN_EMAIL', 'DEMO_ADMIN_PASSWORD', 'DEMO_CUSTOMER_EMAIL', 'DEMO_CUSTOMER_PASSWORD']);
 
 function generate() {
   const config = new Map();
@@ -30,10 +31,6 @@ function generate() {
   config.set('CORS_ORIGINS', 'http://localhost:5173,http://localhost:' + config.get('GATEWAY_PORT'));
   config.set('IDENTITY_SIGNING_KEY_B64', Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64'));
   config.set('JWT_ISSUER', 'booking-identity');
-  config.set('DEMO_ADMIN_EMAIL', 'admin@example.test');
-  config.set('DEMO_ADMIN_PASSWORD', secret());
-  config.set('DEMO_CUSTOMER_EMAIL', 'customer@example.test');
-  config.set('DEMO_CUSTOMER_PASSWORD', secret());
   config.set('BOOKING_SERVICE_SECRET', secret());
   config.set('PAYMENT_ADAPTER', profile === 'test' ? 'test' : 'disabled');
   if (profile === 'test') config.set('TEST_WEBHOOK_KEY', secret());
@@ -68,9 +65,9 @@ function generate() {
   return config;
 }
 
-const previous = previousProfile ? readEnvFiles(envGroups(previousMode), previousProfile) :
+const previous = previousProfile ? readEnvFiles(envGroups(previousMode), previousProfile, legacyAccountKeys) :
   legacyPath ? parseEnv(readFileSync(legacyPath, 'utf8')) : undefined;
-const config = previous ? new Map(Object.entries(previous)) : generate();
+const config = previous ? new Map(Object.entries(previous).filter(([key]) => !legacyAccountKeys.has(key))) : generate();
 if (dev) {
   config.delete('SERVICE_ENV_DIR');
   config.set('DEV_ENV_ROOT', '.');
@@ -102,14 +99,15 @@ if (dev) {
   }
   console.log('Dev environment is in apps/*/.env.dev and infra/postgres/.env.dev.');
 } else if (previousProfile === directory) {
-  const path = join(directory, '.env');
-  const content = files.find(([name]) => name === '.env')[1];
+  const updated = files.filter(([name]) => name === '.env' || name === '.env.identity');
   const staging = mkdtempSync(join(directory, '.env-staging-'));
   try {
-    writeFileSync(join(staging, '.env'), content, { mode: 0o600, flag: 'wx' });
-    renameSync(join(staging, '.env'), path);
+    for (const [name, content] of updated) {
+      writeFileSync(join(staging, name), content, { mode: 0o600, flag: 'wx' });
+    }
+    for (const [name] of updated) renameSync(join(staging, name), join(directory, name));
   } finally {
-    if (existsSync(join(staging, '.env'))) unlinkSync(join(staging, '.env'));
+    for (const name of readdirSync(staging)) unlinkSync(join(staging, name));
     rmdirSync(staging);
   }
   console.log('Ready to use ' + directory + '.');

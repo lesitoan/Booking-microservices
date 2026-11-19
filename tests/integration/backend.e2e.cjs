@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
+const { createTestAdmin } = require('../support/test-admin.cjs');
 
 const testEnv = 'config/test/.env';
 const base = process.env.TEST_GATEWAY_URL || 'http://localhost:18080';
@@ -103,10 +104,19 @@ function dateAfter(days) {
   return new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day + days)).toISOString().slice(0, 10);
 }
 
+let adminAccount;
+let customerAccount;
+
+async function registerTestCustomer() {
+  const account = { email: randomUUID() + '@example.test', password: randomUUID() };
+  const registered = await request('POST', api + '/auth/register', { body: { ...account, displayName: 'Test Customer' } });
+  assert.equal(registered.status, 201);
+  return account;
+}
+
 async function loginAs(role) {
-  const login = await request('POST', api + '/auth/login', { body: {
-    email: process.env['DEMO_' + role + '_EMAIL'], password: process.env['DEMO_' + role + '_PASSWORD'],
-  } });
+  const account = role === 'ADMIN' ? (adminAccount ??= createTestAdmin()) : await (customerAccount ??= registerTestCustomer());
+  const login = await request('POST', api + '/auth/login', { body: account });
   assert.equal(login.status, 200);
   return login.body.data.accessToken;
 }

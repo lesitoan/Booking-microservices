@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { createTestAdmin } = require('../support/test-admin.cjs');
 
 const origin = 'http://localhost:18080';
 const root = origin + '/api/v1';
@@ -60,7 +61,8 @@ pool.query(query,[process.argv[1]]).then(r=>console.log(JSON.stringify(r.rows)))
 async function run() {
   if (process.env.APP_PROFILE !== 'test') throw Error('An isolated test profile is required.');
   const rounds = 20;
-  const admin = await login(process.env.DEMO_ADMIN_EMAIL, process.env.DEMO_ADMIN_PASSWORD);
+  const account = createTestAdmin();
+  const admin = await login(account.email, account.password);
   const testRoom = await request('/admin/rooms', {
     token: admin, method: 'POST', key: randomUUID(),
     body: { code: 'C-' + randomUUID().slice(0, 12), capacity: 1, basePrice: '500000' },

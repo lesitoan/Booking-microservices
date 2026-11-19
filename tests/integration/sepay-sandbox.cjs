@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { readFileSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 
 const origin = 'http://localhost:8080';
-const fixturePath = '.env.booking-sandbox-state.json';
+const fixturePath = 'test-results/sepay-sandbox-state.json';
 const api = '/api/v1';
 
 async function request(path, method = 'GET', body, token, key) {
@@ -20,14 +20,6 @@ async function request(path, method = 'GET', body, token, key) {
   return { status:result.status, body:await result.json() };
 }
 
-async function login(role) {
-  const result = await request(api + '/auth/login','POST',{
-    email:process.env['DEMO_' + role + '_EMAIL'], password:process.env['DEMO_' + role + '_PASSWORD'],
-  });
-  assert.equal(result.status, 200);
-  return result.body.data.accessToken;
-}
-
 async function poll(work, predicate, max = 10000) {
   const end = Date.now() + max;
   while (Date.now() < end) {
@@ -42,9 +34,7 @@ function localDate(offset) {
   return new Date(Date.now() + 7 * 3600000 + offset * 86400000).toISOString().slice(0,10);
 }
 
-async function prepare() {
-  const admin = await login('ADMIN');
-  const token = await login('CUSTOMER');
+async function prepare(admin, token) {
   const room = await request(api + '/admin/rooms','POST',{
     code:'SB-' + randomUUID().slice(0,10), capacity:2, basePrice:'10000',
   },admin,randomUUID());
@@ -64,15 +54,29 @@ async function prepare() {
   assert.ok(ready.instruction.qrUrl, 'A sandbox QR URL is required.');
   const { amount, paymentCode } = ready.instruction;
   const fixture = { bookingPath,paymentPath,amount,paymentCode,reservationId:held.reservationId };
+  mkdirSync('test-results', { recursive: true });
   writeFileSync(fixturePath,JSON.stringify(fixture) + '\n',{ mode:0o600 });
   console.log(JSON.stringify({ paymentCode, amount }));
 }
 
 async function run() {
   const operation = process.argv[2] ?? 'prepare';
-  if (operation === 'prepare') return prepare();
+  if (!['prepare', 'check', 'report', 'watch'].includes(operation)) throw Error('Use prepare, check, report, or watch.');
+  let tokens;
+  try {
+    if (process.stdin.isTTY) throw Error();
+    tokens = JSON.parse(readFileSync(0, 'utf8'));
+  } catch {
+    throw Error('Pass the access tokens as JSON on stdin.');
+  }
+  const token = tokens?.customerToken;
+  if (typeof token !== 'string' || !token) throw Error('The Customer access token is required.');
+  if (operation === 'prepare') {
+    const admin = tokens?.adminToken;
+    if (typeof admin !== 'string' || !admin) throw Error('The Admin access token is required for prepare.');
+    return prepare(admin, token);
+  }
   const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
-  const token = await login('CUSTOMER');
   if (operation === 'check') {
     const checked = await request(fixture.paymentPath + '/check','POST',{},token,randomUUID());
     assert.equal(checked.status,202,checked.body.error?.code);
@@ -94,7 +98,6 @@ async function run() {
     }));
     return;
   }
-  throw Error('Use prepare, check, report, or watch.');
 }
 
 run().catch(error => { console.error(error.message); process.exitCode=1; });

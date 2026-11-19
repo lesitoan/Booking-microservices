@@ -5,10 +5,7 @@ import { parseEnv } from 'node:util';
 export const databases = ['identity', 'inventory', 'booking', 'payment'];
 export const workers = ['inventory', 'booking', 'payment'];
 export const backendKeys = {
-  identity: [
-    'IDENTITY_DATABASE_URL', 'IDENTITY_SIGNING_KEY_B64',
-    'DEMO_ADMIN_EMAIL', 'DEMO_ADMIN_PASSWORD', 'DEMO_CUSTOMER_EMAIL', 'DEMO_CUSTOMER_PASSWORD',
-  ],
+  identity: ['IDENTITY_DATABASE_URL', 'IDENTITY_SIGNING_KEY_B64'],
   inventory: ['INVENTORY_DATABASE_URL', 'INVENTORY_BROKER_URL'],
   booking: ['BOOKING_DATABASE_URL', 'BOOKING_BROKER_URL'],
   payment: [
@@ -60,12 +57,13 @@ export function envGroups(mode) {
   return groups;
 }
 
-export function readEnvFiles(groups, directory = '.') {
+export function readEnvFiles(groups, directory = '.', ignoredKeys = new Set()) {
   const settings = {};
   for (const [name, keys] of Object.entries(groups)) {
     const path = join(directory, name);
     const entries = parseEnv(readFileSync(path, 'utf8'));
     for (const [key, value] of Object.entries(entries)) {
+      if (ignoredKeys.has(key)) continue;
       if (!keys.includes(key)) throw Error(key + ' does not belong in ' + path);
       settings[key] = value;
     }

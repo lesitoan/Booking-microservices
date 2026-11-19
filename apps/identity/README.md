@@ -2,7 +2,7 @@
 
 Ứng dụng NestJS. Sở hữu `identity_db`.
 
-Module: accounts, authentication, refresh sessions, service clients. Chỉ có hai role: Customer tự đăng ký, Admin seed cho cơ sở duy nhất. JWT ký bất đối xứng, refresh rotation, logout revoke refresh theo giới hạn SRS. Private key chỉ ở Identity, không đưa vào Git.
+Identity quản lý tài khoản, xác thực, phiên và service client. Customer tự đăng ký qua API. Admin được cấp bằng lệnh `pnpm identity:create-admin` theo [hướng dẫn phát triển](../../docs/DEVELOPMENT.md). Identity ký JWT bằng khóa riêng và hỗ trợ refresh rotation cùng thu hồi phiên khi logout.
 
 `src/entrypoints` nhận HTTP/job; `core` chứa domain/application/ports; `data` chứa persistence/crypto adapters; `bootstrap` wiring. Migration đặt `database/migrations`, tests trong `test`.
 

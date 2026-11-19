@@ -31,7 +31,7 @@ Checklist ghi tiến độ triển khai và kiểm thử của từng hạng m�
 ## M1. Identity và đường vào qua API Gateway
 
 - [x] **API-006** Dựng allowlist Gateway theo method/path và upstream được cấu hình. Giữ status, query, body và các header cần thiết như `Authorization`, `Set-Cookie` và `Idempotency-Key`. Chuẩn bị giới hạn body, CORS, rate limit, correlation ID và lỗi 502/504. Loại header giả danh tác nhân. Tách route webhook và các route nội bộ. Một mutation chỉ được proxy một lần cho mỗi request.
-- [x] **API-007** Tạo migration `users`, refresh sessions, service clients và audit theo thiết kế Identity. Seed Admin theo cấu hình cục bộ. Implement đăng ký/login, chuẩn hóa email, hash Argon2id, phát access token ký bất đối xứng và xuất JWKS.
+- [x] **API-007** Tạo migration `users`, refresh sessions, service clients và audit theo thiết kế Identity. Cấp tài khoản Admin bằng lệnh nội bộ. Implement đăng ký/login, chuẩn hóa email, hash Argon2id, phát access token ký bất đối xứng và xuất JWKS.
 - [x] **API-008** Implement refresh rotation, phát hiện tái sử dụng refresh token, logout, cookie flags và kiểm tra Origin/CSRF theo hợp đồng. Cấp service token theo allowlist, audience và scope cho lời gọi nội bộ. Tích hợp guard JWT ở service sở hữu dữ liệu.
 - [x] **API-009** Kiểm tra `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`, JWKS và cấp service token. Chạy các ca token sai, refresh đồng thời, logout và giả danh qua header. Đối chiếu AT-01–05, AT-55 và phần backend của AT-56.
 

@@ -275,7 +275,7 @@ Tất cả FR dưới đây là P0, trừ khi ghi rõ P1. Kết quả nghiệm t
 | FR-AU-03 | `me` trả id, role, displayName, email của chính principal; không trả hash/secret |
 | FR-AU-04 | Refresh token rotation: token cũ chỉ dùng một lần; reuse bị phát hiện thì revoke session family; dữ liệu refresh lưu hash |
 | FR-AU-05 | Logout revoke refresh-token family của phiên đăng nhập hiện tại và xóa cookie, không revoke phiên khác. Access token đã cấp vẫn có thể còn hiệu lực tối đa 15 phút |
-| FR-AU-06 | Seed Admin và account Customer demo; chỉ có hai role Customer/Admin, không có public endpoint tạo Admin hay đổi role |
+| FR-AU-06 | Customer tự đăng ký. Người vận hành cấp tài khoản Admin bằng lệnh quản trị nội bộ. API công khai cho phép đăng ký Customer và đăng nhập theo hai vai trò Customer/Admin |
 | FR-AU-07 | Cấp service token cho danh tính allowlist ở mạng nội bộ; audience/scopes giới hạn, không dùng token Customer để giả worker |
 | FR-AU-08 | Public verification key/JWKS chỉ chứa public material; backend kiểm tra token độc lập, có cache khóa để request hợp lệ không phải gọi Identity mỗi lần |
 

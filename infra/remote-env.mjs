@@ -1,4 +1,6 @@
-import { backendKeys, migrationKeys } from './env-files.mjs';
+import { accessSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { backendKeys, devEnvGroups, migrationKeys, readEnvFiles } from './env-files.mjs';
 
 const ports = { identity: 8081, inventory: 8082, booking: 8083, payment: 8084 };
 const systemKeys = new Set([
@@ -31,5 +33,18 @@ export function createRemoteEnvironment(settings, system, caFile) {
       PORT: String(gateway ? Number(settings.GATEWAY_PORT || 8080) : ports[name]),
     };
   }
-  return { migration: { ...runtime, ...tls, ...pick(source, migrationKeys) }, applications };
+  return {
+    migration: { ...runtime, ...tls, ...pick(source, migrationKeys) },
+    identityAdmin: { ...runtime, ...tls, ...pick(source, ['IDENTITY_DATABASE_URL']) },
+    applications,
+  };
+}
+
+export function loadRemoteEnvironment() {
+  const settings = readEnvFiles(devEnvGroups);
+  if (settings.APP_PROFILE !== 'dev') throw new Error('Use the remote dev environment.');
+  const caFile = settings.REMOTE_CA_FILE ? resolve(settings.REMOTE_CA_FILE) :
+    (settings.NODE_EXTRA_CA_CERTS ?? process.env.NODE_EXTRA_CA_CERTS);
+  if (settings.REMOTE_CA_FILE) accessSync(caFile);
+  return createRemoteEnvironment(settings, process.env, caFile);
 }

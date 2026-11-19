@@ -16,26 +16,19 @@ export class Users {
 
   constructor(readonly db: Pool) {}
 
-  async seed(email: string, password: string, displayName: string, role: User['role']): Promise<void> {
-    const normalized = email.trim().toLowerCase();
-    const result = await this.db.query<{ role: User['role'] }>('SELECT role FROM users WHERE email=$1', [normalized]);
-    if (result.rows[0]) {
-      if (result.rows[0].role !== role) throw new Error('Configured seed identity role conflicts with an existing user');
-      return;
-    }
-    await this.db.query(
-      'INSERT INTO users(id,email,display_name,password_hash,role) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(email) DO NOTHING',
-      [randomUUID(), normalized, displayName, await wrapHash(password), role],
-    );
-    const current = await this.db.query<{ role: User['role'] }>('SELECT role FROM users WHERE email=$1', [normalized]);
-    if (current.rows[0]?.role !== role) throw new Error('Configured seed identity role conflicts with an existing user');
+  createAdmin(email: string, displayName: string, password: string): Promise<User> {
+    return this.create(email, displayName, password, 'ADMIN');
   }
 
-  async register(email: string, displayName: string, password: string): Promise<User> {
+  register(email: string, displayName: string, password: string): Promise<User> {
+    return this.create(email, displayName, password, 'CUSTOMER');
+  }
+
+  private async create(email: string, displayName: string, password: string, role: User['role']): Promise<User> {
     try {
       return (await this.db.query<User>(
         'INSERT INTO users(id,email,display_name,password_hash,role) VALUES ($1,$2,$3,$4,$5) RETURNING ' + record,
-        [randomUUID(), email, displayName, await wrapHash(password), 'CUSTOMER'],
+        [randomUUID(), email, displayName, await wrapHash(password), role],
       )).rows[0];
     } catch (error) {
       if (sqlCode(error) === '23505') throw new ApiError(409, 'EMAIL_ALREADY_EXISTS', 'Email is already registered.');

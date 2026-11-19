@@ -12,7 +12,7 @@ Chạy lệnh tạo cấu hình một lần. Nếu đã có cấu hình remote t
 | File | Cấu hình |
 | --- | --- |
 | `apps/api-gateway/.env.dev` | Cổng Gateway, CORS, JWT issuer và đường dẫn CA |
-| `apps/identity/.env.dev` | DB Identity, khóa ký JWT, tài khoản demo và khóa xác thực service Booking |
+| `apps/identity/.env.dev` | DB Identity, khóa ký JWT và khóa xác thực service Booking |
 | `apps/inventory/.env.dev` | DB Inventory và RabbitMQ |
 | `apps/booking/.env.dev` | DB Booking và RabbitMQ |
 | `apps/payment/.env.dev` | DB Payment, RabbitMQ và SePay |
@@ -31,6 +31,16 @@ pnpm dev:remote
 ```
 
 Lệnh build ứng dụng, nạp các file `.env.dev`, chạy migration rồi khởi động Gateway và bốn service trên loopback. Gateway mặc định ở `http://127.0.0.1:8080`. `GET /health/live` kiểm tra tiến trình. `GET /health/ready` kiểm tra kết nối cần thiết. Dùng Ctrl+C trong terminal đã khởi động để dừng các tiến trình.
+
+### Tạo tài khoản
+
+Customer tự đăng ký qua `POST /api/v1/auth/register`. Để cấp tài khoản Admin, chạy lệnh sau từ thư mục gốc sau khi database Identity đã được migrate.
+
+```sh
+pnpm identity:create-admin manager@example.test "Quản trị viên"
+```
+
+Lệnh sinh mật khẩu ngẫu nhiên và hiển thị một lần trong terminal. Tài khoản được lưu trong PostgreSQL với mật khẩu đã băm. Nếu email đã tồn tại, lệnh trả lỗi. Cả hai vai trò đăng nhập qua `POST /api/v1/auth/login`.
 
 ### Chạy backend bằng Docker Compose
 
@@ -52,6 +62,8 @@ docker compose --env-file config/test/.env down
 ```
 
 Tạo profile test hoặc benchmark khi cần chạy bộ kiểm thử tương ứng. Cấu hình được tạo trong `config/test/` hoặc `config/benchmark/` và được Git bỏ qua. Profile test dùng cổng 18080, DB, broker và volume riêng. Lệnh `down` giữ dữ liệu trong named volumes. Đổi credential của một môi trường đang dùng cần cập nhật DB, role và broker tương ứng.
+
+Kiểm thử tích hợp và tranh phòng tự tạo tài khoản ngẫu nhiên trong database test. Customer được đăng ký qua API, còn Admin được tạo bằng lệnh nội bộ trong container Identity.
 
 Khi phát triển trực tiếp bằng Node, chạy `pnpm build` rồi dùng `pnpm --filter @booking/<tên-app> start` với biến môi trường phù hợp. URL DB, broker và upstream khi đó phải trỏ đến các endpoint mà máy này truy cập được. Tên host bên trong Compose chỉ có hiệu lực trong mạng Compose.
 
@@ -86,7 +98,7 @@ Với mutation trả `202`, dùng `statusUrl` và đọc lại khoảng 2 giây 
 Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, đặt `PAYMENT_ADAPTER=sandbox` trong `apps/payment/.env.dev`. Điền `SEPAY_WEBHOOK_KEY`, `SEPAY_SANDBOX_API_TOKEN`, `SEPAY_BANK_CODE`, `SEPAY_BANK_NAME` và `SEPAY_ACCOUNT_NUMBER`. Có thể thêm `SEPAY_BANK_ACCOUNT_ID` nếu đã biết UUID API v2 để giới hạn query tại provider. SePay sinh trường mã `code` từ nội dung chuyển khoản khi bật quy tắc có tiền tố `BK` và cho phép 8 chữ số.
 
 - Cấu hình webhook sandbox dùng **API Key** và **Dùng để xác thực thanh toán**, trỏ tới `POST /webhooks/sepay`. Có thể dùng [SePay CLI listen](https://developer.sepay.vn/vi/agents/cli/webhook-listen) với Gateway ở `localhost:8080`.
-- `node --env-file=apps/identity/.env.dev tests/integration/sepay-sandbox.cjs prepare` tạo booking giữ chỗ và in mã chuyển khoản cùng số tiền thử. Sau mô phỏng giao dịch trong Test Mode, chạy script với `report` hoặc `watch CONFIRMED` để đọc kết quả.
+- Driver `node tests/integration/sepay-sandbox.cjs prepare` tạo booking giữ chỗ và in mã chuyển khoản cùng số tiền thử. Truyền JSON qua stdin với `adminToken` và `customerToken` lấy từ hai lần đăng nhập. Sau mô phỏng giao dịch trong Test Mode, chạy lại với `report` hoặc `watch CONFIRMED` và `customerToken` của tài khoản đã đặt phòng. Trạng thái thử được lưu trong `test-results/`.
 - Dùng `check` để yêu cầu đối soát và `watch REFUNDED` để quan sát hoàn tiền ở một booking thử đã nhận tiền muộn. Driver chỉ gọi API local. Nhà cung cấp xác nhận hoàn qua [API chi tiết hoàn tiền](https://developer.sepay.vn/vi/sepay-api/v2/hoan-tien/chi-tiet).
 - Các ca decline xác định và timeout sau lúc gửi yêu cầu hoàn chạy trong `pnpm test:integration`. Test driver gọi private fixture của Payment từ bên trong Compose. Chi tiết kết quả và giới hạn nằm trong [báo cáo nghiệm thu](API_ACCEPTANCE_REPORT.md).
 
