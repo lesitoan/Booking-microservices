@@ -1,7 +1,7 @@
 import { Module, Global } from '@nestjs/common';
 import type { Database } from '../../platform/database';
 import { DATABASE } from '../../platform/database';
-import { profile } from '../../platform/config';
+
 import { providerSetup, type ProviderSetup } from './sepay-provider';
 import { SePayApi } from './sepay-api';
 import { Reconciler } from '../reconciliation/reconciliation.worker';

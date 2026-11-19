@@ -6,7 +6,10 @@ import { ReservationsService } from '../reservations/reservations.service';
 
 @Controller('internal/v1/inventory')
 export class InventoryInternalController {
-  constructor(private readonly quotes: QuotesService, private readonly reservations: ReservationsService) {}
+  constructor(
+    private readonly quotes: QuotesService,
+    private readonly reservations: ReservationsService,
+  ) {}
   @Get('reservations/:id')
   @BookingScope('inventory', 'reservation:read')
   reservation(@Param('id', new ContractPipe(uuid)) id: string) {

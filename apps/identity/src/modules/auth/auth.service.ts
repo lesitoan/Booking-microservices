@@ -5,11 +5,7 @@ import type { z } from 'zod';
 import { issuer } from '../../platform/auth';
 import { configuredGatewayOriginList, env } from '../../platform/config';
 import { ApiError } from '../../platform/http';
-import {
-  credentials,
-  registration,
-  serviceTokenRequest,
-} from '../../contracts/identity';
+import { credentials, registration, serviceTokenRequest } from '../../contracts/identity';
 import { accessTokenSeconds, type User } from '../../domain/identity';
 import { UsersRepository } from './users.repository';
 

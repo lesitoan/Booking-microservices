@@ -1,24 +1,10 @@
-# Identity/Auth Service
+# identity
 
-Ứng dụng NestJS. Sở hữu `identity_db`.
+Service NestJS độc lập. Modules: Auth, Service Auth, Database. Sở hữu `identity_db`, dùng Prisma.
 
-Identity quản lý tài khoản, xác thực, phiên và service client. Customer tự đăng ký qua API. Admin được cấp bằng lệnh `pnpm identity:create-admin` theo [hướng dẫn phát triển](../../docs/DEVELOPMENT.md). Identity ký JWT bằng khóa riêng và hỗ trợ refresh rotation cùng thu hồi phiên khi logout.
+## Chạy riêng
 
-`identity.module.ts` đăng ký controller, application service, guards và database provider. `entrypoints/auth.controller.ts` nhận HTTP và quản lý refresh cookie; `application/auth.service.ts` điều phối đăng ký, phiên và ký token; `data/users.ts` truy cập PostgreSQL; `core` giữ kiểu và quy tắc nghiệp vụ. Guard kiểm tra Origin hoặc service credential trước pipe Zod. Migration đặt trong `database/migrations`.
-
-Không sở hữu phòng/booking/payment; không service nào khác đọc users DB trực tiếp.
-
-Tham chiếu: [FR-AU / NFR security](../../docs/requirements/SRS.md), [UC-01](../../docs/requirements/USE_CASES.md), [API](../../docs/contracts/HTTP_API.md).
-
-
-## Database
-
-Service dùng Prisma. Schema ở `prisma/schema.prisma`, provider ở `src/data/identity-database.ts`; client được sinh riêng khi build. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).
-
-
-## Service độc lập
-
-Thư mục này là build context đầy đủ: package.json, package-lock.json, tsconfig.json, Dockerfile, cấu hình mẫu và source riêng. Không import runtime source từ thư mục cha hoặc service khác.
+Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư mục service có manifest, lockfile và build context riêng.
 
 ```sh
 npm ci
@@ -27,6 +13,16 @@ npm test
 node --env-file=.env.dev dist/main.js
 ```
 
-Copy `.env.example` thành `.env.dev` và cấu hình endpoint/credential của service. Build image riêng bằng `docker build -t booking-identity:local .`. `src/modules` chia theo chức năng; `src/platform` là hạ tầng thuộc riêng service; `src/contracts` là snapshot wire v1.
+Build image: `docker build -t booking-identity:local .`. Image chỉ chứa dependency production, mã biên dịch và migration của service này. Health endpoints: `/health/live`, `/health/ready`. Cổng theo `PORT`, ví dụ cấu hình mẫu là 3000.
 
-Migration riêng: cấu hình IDENTITY_MIGRATION_URL trong file môi trường dành cho migration, rồi chạy `node --env-file=.env.migration dist/cli/migrate.js`. Runtime không cần migration credential.
+## Source
+
+- `src/modules`: chức năng; controller, service, repository nằm gần nhau.
+- `src/domain`: quy tắc và kiểu nghiệp vụ của service (nếu có).
+- `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
+- `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
+- `test`: kiểm tra ranh giới source.
+
+## Database
+
+Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Tạo `.env.migration` chỉ chứa `IDENTITY_MIGRATION_URL`, chạy `node --env-file=.env.migration dist/cli/migrate.js`. Runtime không cần tài khoản migration. State, inbox và outbox dùng cùng local transaction.

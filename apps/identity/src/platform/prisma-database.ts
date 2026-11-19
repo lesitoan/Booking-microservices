@@ -12,7 +12,10 @@ class PrismaSession implements SqlSession {
     const returnsRows = /^\s*(SELECT|WITH)\b/i.test(statement) || /\bRETURNING\b/i.test(statement);
     const voidLock = /^\s*SELECT pg_advisory_xact_lock\(/i.test(statement);
     if (returnsRows && !voidLock) {
-      const rows = await this.sql.$queryRawUnsafe<Row[]>(statement, ...parameters.map(value => value ?? null));
+      const rows = await this.sql.$queryRawUnsafe<Row[]>(
+        statement,
+        ...parameters.map((value) => value ?? null),
+      );
       return { rows, rowCount: rows.length };
     }
     return { rows: [], rowCount: await this.sql.$executeRawUnsafe(statement, ...parameters) };
@@ -21,17 +24,27 @@ class PrismaSession implements SqlSession {
 export class PrismaDatabase extends PrismaSession implements Database {
   constructor(
     client: PrismaSqlClient,
-    private readonly inTransaction: <T>(work: (client: PrismaSqlClient) => Promise<T>) => Promise<T>,
-  ) { super(client); }
+    private readonly inTransaction: <T>(
+      work: (client: PrismaSqlClient) => Promise<T>,
+    ) => Promise<T>,
+  ) {
+    super(client);
+  }
   transaction<T>(work: (session: SqlSession) => Promise<T>): Promise<T> {
-    return this.inTransaction(client => work(new PrismaSession(client)));
+    return this.inTransaction((client) => work(new PrismaSession(client)));
   }
 }
 export const prismaTransactionOptions = { maxWait: 2000, timeout: 10000 };
 export function prismaPoolOptions(service: 'identity' | 'payment') {
   return {
-    connectionString: connectionUrl(service.toUpperCase() + '_DATABASE_URL', ['postgres:', 'postgresql:']),
-    max: 10, connectionTimeoutMillis: 2000, statement_timeout: 8000, idle_in_transaction_session_timeout: 10000,
+    connectionString: connectionUrl(service.toUpperCase() + '_DATABASE_URL', [
+      'postgres:',
+      'postgresql:',
+    ]),
+    max: 10,
+    connectionTimeoutMillis: 2000,
+    statement_timeout: 8000,
+    idle_in_transaction_session_timeout: 10000,
   };
 }
 

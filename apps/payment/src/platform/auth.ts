@@ -7,9 +7,14 @@ import { ApiError } from './http';
 export type Role = 'CUSTOMER' | 'ADMIN';
 export type Actor = { id: string; role: Role };
 
-const jwks = createRemoteJWKSet(new URL('/api/v1/auth/.well-known/jwks.json', serviceUrl('identity')), {
-  timeoutDuration: 1500, cacheMaxAge: 600000, cooldownDuration: 1000,
-});
+const jwks = createRemoteJWKSet(
+  new URL('/api/v1/auth/.well-known/jwks.json', serviceUrl('identity')),
+  {
+    timeoutDuration: 1500,
+    cacheMaxAge: 600000,
+    cooldownDuration: 1000,
+  },
+);
 
 export function issuer(): string {
   return process.env.JWT_ISSUER ?? 'booking-identity';
@@ -26,9 +31,14 @@ export function bearer(request: Request): string {
 async function verify(request: Request, audience: string) {
   const token = bearer(request);
   try {
-    return (await jwtVerify(token, jwks, {
-      algorithms: ['RS256'], issuer: issuer(), audience, requiredClaims: ['exp', 'iat', 'sub'],
-    })).payload;
+    return (
+      await jwtVerify(token, jwks, {
+        algorithms: ['RS256'],
+        issuer: issuer(),
+        audience,
+        requiredClaims: ['exp', 'iat', 'sub'],
+      })
+    ).payload;
   } catch {
     throw new ApiError(401, 'TOKEN_INVALID', 'The token is invalid or expired.');
   }
@@ -47,10 +57,18 @@ export async function actor(request: Request, required?: Role): Promise<Actor> {
   return { id: id.data, role };
 }
 
-export async function requireBooking(request: Request, audience: 'inventory' | 'payment', scope: string): Promise<void> {
+export async function requireBooking(
+  request: Request,
+  audience: 'inventory' | 'payment',
+  scope: string,
+): Promise<void> {
   const claims = await verify(request, audience);
-  if (claims.kind !== 'service' || claims.sub !== 'booking' || typeof claims.scope !== 'string' ||
-      !claims.scope.split(' ').includes(scope)) {
+  if (
+    claims.kind !== 'service' ||
+    claims.sub !== 'booking' ||
+    typeof claims.scope !== 'string' ||
+    !claims.scope.split(' ').includes(scope)
+  ) {
     throw new ApiError(403, 'FORBIDDEN', 'The service token lacks the required scope.');
   }
 }

@@ -18,4 +18,15 @@ import { BookingAuditEntity } from './entities/booking-audit.entity';
 export { BookingAuditEntity } from './entities/booking-audit.entity';
 import { TestRuntimeFaultEntity } from './entities/test-runtime-fault.entity';
 export { TestRuntimeFaultEntity } from './entities/test-runtime-fault.entity';
-export const bookingEntities = [OutboxEntity, InboxOperationEntity, InboxDeliveryEntity, BookingEntity, BookingSagaEntity, SagaStepEntity, BookingRecoveryEntity, HttpIdempotencyEntity, BookingAuditEntity, TestRuntimeFaultEntity];
+export const bookingEntities = [
+  OutboxEntity,
+  InboxOperationEntity,
+  InboxDeliveryEntity,
+  BookingEntity,
+  BookingSagaEntity,
+  SagaStepEntity,
+  BookingRecoveryEntity,
+  HttpIdempotencyEntity,
+  BookingAuditEntity,
+  TestRuntimeFaultEntity,
+];

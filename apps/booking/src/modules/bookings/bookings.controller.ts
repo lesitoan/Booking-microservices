@@ -6,13 +6,7 @@ import { uuid } from '../../contracts/http';
 import { emptyBody } from '../../contracts/identity';
 import type { Actor } from '../../platform/auth';
 import { sendIdempotent, type MutationContext } from '../../platform/idempotency';
-import {
-  ContractPipe,
-  CurrentActor,
-  Mutation,
-  Page,
-  UserAccess,
-} from '../../platform/nest-http';
+import { ContractPipe, CurrentActor, Mutation, Page, UserAccess } from '../../platform/nest-http';
 import { BookingsService } from './bookings.service';
 
 @Controller('api/v1/bookings')

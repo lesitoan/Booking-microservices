@@ -9,7 +9,15 @@ import { OperationsModule } from './modules/operations/operations.module';
 import { TestingModule } from './modules/testing/testing.module';
 import { PaymentRuntime } from './modules/health/runtime.service';
 @Module({
-  imports: [HttpModule, DatabaseModule, ProvidersModule, AttemptsModule, WebhooksModule, OperationsModule, ...(profile() === 'test' && process.env.PAYMENT_ADAPTER === 'test' ? [TestingModule] : [])],
+  imports: [
+    HttpModule,
+    DatabaseModule,
+    ProvidersModule,
+    AttemptsModule,
+    WebhooksModule,
+    OperationsModule,
+    ...(profile() === 'test' && process.env.PAYMENT_ADAPTER === 'test' ? [TestingModule] : []),
+  ],
   controllers: [HealthController],
   providers: [PaymentRuntime, { provide: SERVICE_RUNTIME, useExisting: PaymentRuntime }],
 })

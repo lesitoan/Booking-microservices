@@ -1,17 +1,10 @@
-# API Gateway
+# api-gateway
 
-Ứng dụng NestJS, cửa vào HTTP riêng của hệ thống. `GatewayModule` đăng ký `GatewayController`, `GatewayService` và hạ tầng HTTP dùng chung. Controller nhận request; service thực hiện allowlist, proxy và các chính sách HTTP.
+Service NestJS độc lập. Modules: Routing. Không kết nối database.
 
-Trách nhiệm: route allowlist, proxy HTTP, giới hạn body/CORS/rate, correlation ID và pass-through status/error. Không DB nghiệp vụ, không Saga, không giữ phòng/thu tiền, không tự retry mutation.
+## Chạy riêng
 
-Mã định tuyến ở `src/routing`, khởi tạo ở `src/bootstrap`. Webhook giữ raw body/auth header tới Payment, không yêu cầu JWT Customer. `/internal/*` và test faults không public.
-
-Tham chiếu: [SRS FR-GW](../../docs/requirements/SRS.md), [route/API](../../docs/contracts/HTTP_API.md), [kiến trúc](../../docs/architecture/ARCHITECTURE.md).
-
-
-## Service độc lập
-
-Thư mục này là build context đầy đủ: package.json, package-lock.json, tsconfig.json, Dockerfile, cấu hình mẫu và source riêng. Không import runtime source từ thư mục cha hoặc service khác.
+Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư mục service có manifest, lockfile và build context riêng.
 
 ```sh
 npm ci
@@ -20,4 +13,12 @@ npm test
 node --env-file=.env.dev dist/main.js
 ```
 
-Copy `.env.example` thành `.env.dev` và cấu hình endpoint/credential của service. Build image riêng bằng `docker build -t booking-api-gateway:local .`. `src/modules` chia theo chức năng; `src/platform` là hạ tầng thuộc riêng service; `src/contracts` là snapshot wire v1.
+Build image: `docker build -t booking-api-gateway:local .`. Image chỉ chứa dependency production, mã biên dịch và migration của service này. Health endpoints: `/health/live`, `/health/ready`. Cổng theo `PORT`, ví dụ cấu hình mẫu là 3000.
+
+## Source
+
+- `src/modules`: chức năng; controller, service, repository nằm gần nhau.
+- `src/domain`: quy tắc và kiểu nghiệp vụ của service (nếu có).
+- `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
+- `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
+- `test`: kiểm tra ranh giới source.

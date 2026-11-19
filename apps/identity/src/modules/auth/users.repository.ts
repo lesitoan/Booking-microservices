@@ -7,10 +7,16 @@ import { sessionSeconds, type User } from '../../domain/identity';
 import { IdentityDatabase } from '../database/identity-database';
 
 const publicUser = { id: true, email: true, displayName: true, role: true } as const;
-const wrapHash = (password: string) => hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+const wrapHash = (password: string) =>
+  hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const makeToken = () => randomBytes(32).toString('base64url');
-const userView = (user: { id: string; email: string; displayName: string; role: string }): User => ({ ...user, role: user.role as User['role'] });
+const userView = (user: {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+}): User => ({ ...user, role: user.role as User['role'] });
 
 @Injectable()
 export class UsersRepository {
@@ -18,19 +24,40 @@ export class UsersRepository {
   constructor(private readonly database: IdentityDatabase) {}
 
   async serviceScopes(audience: string): Promise<string[]> {
-    const client = await this.database.client.serviceClient.findUnique({ where: { id: 'booking' } });
+    const client = await this.database.client.serviceClient.findUnique({
+      where: { id: 'booking' },
+    });
     const scopes = client?.scopes as Record<string, string[]> | undefined;
     return scopes?.[audience] ?? [];
   }
-  createAdmin(email: string, displayName: string, password: string): Promise<User> { return this.create(email, displayName, password, 'ADMIN'); }
-  register(email: string, displayName: string, password: string): Promise<User> { return this.create(email, displayName, password, 'CUSTOMER'); }
-  private async create(email: string, displayName: string, password: string, role: User['role']): Promise<User> {
+  createAdmin(email: string, displayName: string, password: string): Promise<User> {
+    return this.create(email, displayName, password, 'ADMIN');
+  }
+  register(email: string, displayName: string, password: string): Promise<User> {
+    return this.create(email, displayName, password, 'CUSTOMER');
+  }
+  private async create(
+    email: string,
+    displayName: string,
+    password: string,
+    role: User['role'],
+  ): Promise<User> {
     try {
-      return userView(await this.database.client.user.create({
-        data: { id: randomUUID(), email, displayName, passwordHash: await wrapHash(password), role }, select: publicUser,
-      }));
+      return userView(
+        await this.database.client.user.create({
+          data: {
+            id: randomUUID(),
+            email,
+            displayName,
+            passwordHash: await wrapHash(password),
+            role,
+          },
+          select: publicUser,
+        }),
+      );
     } catch (error) {
-      if (sqlCode(error) === '23505') throw new ApiError(409, 'EMAIL_ALREADY_EXISTS', 'Email is already registered.');
+      if (sqlCode(error) === '23505')
+        throw new ApiError(409, 'EMAIL_ALREADY_EXISTS', 'Email is already registered.');
       throw error;
     }
   }
@@ -39,43 +66,86 @@ export class UsersRepository {
     if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
     return userView(user);
   }
-  async login(email: string, password: string): Promise<{ user: User; refresh: string; maxAge: number }> {
+  async login(
+    email: string,
+    password: string,
+  ): Promise<{ user: User; refresh: string; maxAge: number }> {
     const found = await this.database.client.user.findUnique({ where: { email } });
-    const valid = await verify(found?.passwordHash ?? await this.unknownPasswordHash, password);
-    if (!found || !valid) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is invalid.');
-    const user = userView({ id: found.id, email: found.email, displayName: found.displayName, role: found.role });
-    const refresh = makeToken(), familyId = randomUUID();
-    await this.database.client.$transaction(async tx => {
-      const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>('SELECT clock_timestamp() AS now');
-      await tx.refreshFamily.create({ data: { id: familyId, userId: user.id, expiresAt: new Date(now.getTime() + sessionSeconds * 1000) } });
+    const valid = await verify(found?.passwordHash ?? (await this.unknownPasswordHash), password);
+    if (!found || !valid)
+      throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is invalid.');
+    const user = userView({
+      id: found.id,
+      email: found.email,
+      displayName: found.displayName,
+      role: found.role,
+    });
+    const refresh = makeToken(),
+      familyId = randomUUID();
+    await this.database.client.$transaction(async (tx) => {
+      const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>(
+        'SELECT clock_timestamp() AS now',
+      );
+      await tx.refreshFamily.create({
+        data: {
+          id: familyId,
+          userId: user.id,
+          expiresAt: new Date(now.getTime() + sessionSeconds * 1000),
+        },
+      });
       await tx.refreshToken.create({ data: { tokenHash: tokenHash(refresh), familyId } });
       await tx.identityAudit.create({ data: { action: 'LOGIN', userId: user.id, familyId } });
     });
     return { user, refresh, maxAge: sessionSeconds * 1000 };
   }
-  async rotate(previous: string, revoke: boolean): Promise<{ user: User; refresh: string; maxAge: number } | null> {
+  async rotate(
+    previous: string,
+    revoke: boolean,
+  ): Promise<{ user: User; refresh: string; maxAge: number } | null> {
     const previousHash = tokenHash(previous);
-    return this.database.client.$transaction(async tx => {
-      const token = await tx.refreshToken.findUnique({ where: { tokenHash: previousHash } });
-      if (!token) return null;
-      // Serialize every refresh/revocation in the same family before reading token state.
-      const [family] = await tx.$queryRawUnsafe<{ id: string; user_id: string; revoked_at: Date | null; expires_at: Date }[]>
-        ('SELECT id,user_id,revoked_at,expires_at FROM refresh_families WHERE id=$1::uuid FOR UPDATE', token.familyId);
-      if (!family || family.revoked_at) return null;
-      const state = await tx.refreshToken.findUniqueOrThrow({ where: { tokenHash: previousHash } });
-      const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>('SELECT clock_timestamp() AS now');
-      if (revoke || state.usedAt) {
-        await tx.refreshFamily.update({ where: { id: family.id }, data: { revokedAt: now } });
-        await tx.identityAudit.create({ data: { action: revoke ? 'LOGOUT' : 'REFRESH_REUSE', userId: family.user_id, familyId: family.id } });
-        return null;
-      }
-      const maxAge = family.expires_at.getTime() - now.getTime();
-      if (maxAge <= 0) return null;
-      const refresh = makeToken();
-      await tx.refreshToken.update({ where: { tokenHash: previousHash }, data: { usedAt: now } });
-      await tx.refreshToken.create({ data: { tokenHash: tokenHash(refresh), familyId: family.id } });
-      const user = await tx.user.findUniqueOrThrow({ where: { id: family.user_id }, select: publicUser });
-      return { user: userView(user), refresh, maxAge };
-    }, { maxWait: 2000, timeout: 10000 });
+    return this.database.client.$transaction(
+      async (tx) => {
+        const token = await tx.refreshToken.findUnique({ where: { tokenHash: previousHash } });
+        if (!token) return null;
+        // Serialize every refresh/revocation in the same family before reading token state.
+        const [family] = await tx.$queryRawUnsafe<
+          { id: string; user_id: string; revoked_at: Date | null; expires_at: Date }[]
+        >(
+          'SELECT id,user_id,revoked_at,expires_at FROM refresh_families WHERE id=$1::uuid FOR UPDATE',
+          token.familyId,
+        );
+        if (!family || family.revoked_at) return null;
+        const state = await tx.refreshToken.findUniqueOrThrow({
+          where: { tokenHash: previousHash },
+        });
+        const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>(
+          'SELECT clock_timestamp() AS now',
+        );
+        if (revoke || state.usedAt) {
+          await tx.refreshFamily.update({ where: { id: family.id }, data: { revokedAt: now } });
+          await tx.identityAudit.create({
+            data: {
+              action: revoke ? 'LOGOUT' : 'REFRESH_REUSE',
+              userId: family.user_id,
+              familyId: family.id,
+            },
+          });
+          return null;
+        }
+        const maxAge = family.expires_at.getTime() - now.getTime();
+        if (maxAge <= 0) return null;
+        const refresh = makeToken();
+        await tx.refreshToken.update({ where: { tokenHash: previousHash }, data: { usedAt: now } });
+        await tx.refreshToken.create({
+          data: { tokenHash: tokenHash(refresh), familyId: family.id },
+        });
+        const user = await tx.user.findUniqueOrThrow({
+          where: { id: family.user_id },
+          select: publicUser,
+        });
+        return { user: userView(user), refresh, maxAge };
+      },
+      { maxWait: 2000, timeout: 10000 },
+    );
   }
 }

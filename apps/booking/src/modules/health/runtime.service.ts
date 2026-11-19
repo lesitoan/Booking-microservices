@@ -10,7 +10,6 @@ import { startMessaging } from '../../platform/messaging';
 import { startMetrics } from '../../platform/metrics';
 import { BookingWorkflowService } from '../workflow/booking-workflow.service';
 
-
 @Injectable()
 export class BookingRuntime implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private broker?: ReturnType<typeof startMessaging>;

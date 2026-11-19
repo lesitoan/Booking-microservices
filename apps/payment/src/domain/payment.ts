@@ -21,17 +21,34 @@ export type TransferConfiguration = {
 };
 
 export function disposition(
-  transfer: Transfer, config: TransferConfiguration,
-  attempt: { amount: string; allocation: boolean; instructionsClosed: boolean; deadline: Date; state: string } | undefined,
+  transfer: Transfer,
+  config: TransferConfiguration,
+  attempt:
+    | {
+        amount: string;
+        allocation: boolean;
+        instructionsClosed: boolean;
+        deadline: Date;
+        state: string;
+      }
+    | undefined,
   at: Date,
 ): string {
   if (transfer.direction === 'out') return 'OUTGOING_IGNORED';
-  if (transfer.bank.toLowerCase() !== config.bankName.toLowerCase() &&
-      transfer.bank.toLowerCase() !== config.bankCode.toLowerCase()) return 'WRONG_BANK';
+  if (
+    transfer.bank.toLowerCase() !== config.bankName.toLowerCase() &&
+    transfer.bank.toLowerCase() !== config.bankCode.toLowerCase()
+  )
+    return 'WRONG_BANK';
   if (transfer.account !== config.account) return 'WRONG_ACCOUNT';
   if (!attempt) return 'UNMATCHED';
   if (attempt.allocation) return 'EXTRA_PAYMENT';
   if (transfer.amount !== attempt.amount) return 'AMOUNT_MISMATCH';
-  if (attempt.instructionsClosed || attempt.deadline <= at || ['CLOSED', 'DECLINED_TEST'].includes(attempt.state)) return 'LATE_PAYMENT';
+  if (
+    attempt.instructionsClosed ||
+    attempt.deadline <= at ||
+    ['CLOSED', 'DECLINED_TEST'].includes(attempt.state)
+  )
+    return 'LATE_PAYMENT';
   return 'ALLOCATED';
 }

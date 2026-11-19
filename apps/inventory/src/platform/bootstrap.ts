@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import 'reflect-metadata';
 import { Logger, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -19,6 +20,10 @@ export async function run(
   const server = app.getHttpAdapter().getInstance();
   server.disable('x-powered-by');
   app.use(correlation);
+  app.use((_request: express.Request, response: express.Response, next: express.NextFunction) => {
+    response.set('X-Service-Instance', hostname());
+    next();
+  });
   app.use((request: express.Request, response: express.Response, next: express.NextFunction) => {
     const started = performance.now();
     response.once('finish', () => {

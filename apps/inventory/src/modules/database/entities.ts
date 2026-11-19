@@ -20,4 +20,16 @@ import { InboxDeliveryEntity } from './entities/inbox-delivery.entity';
 export { InboxDeliveryEntity } from './entities/inbox-delivery.entity';
 import { TestRuntimeFaultEntity } from './entities/test-runtime-fault.entity';
 export { TestRuntimeFaultEntity } from './entities/test-runtime-fault.entity';
-export const inventoryEntities = [PropertyProfileEntity, RoomEntity, DailyPriceEntity, QuoteEntity, ReservationIntentEntity, ReservationEntity, HttpIdempotencyEntity, OutboxEntity, InboxOperationEntity, InboxDeliveryEntity, TestRuntimeFaultEntity];
+export const inventoryEntities = [
+  PropertyProfileEntity,
+  RoomEntity,
+  DailyPriceEntity,
+  QuoteEntity,
+  ReservationIntentEntity,
+  ReservationEntity,
+  HttpIdempotencyEntity,
+  OutboxEntity,
+  InboxOperationEntity,
+  InboxDeliveryEntity,
+  TestRuntimeFaultEntity,
+];

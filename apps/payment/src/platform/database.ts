@@ -1,4 +1,7 @@
-export interface QueryResult<Row> { rows: Row[]; rowCount: number | null }
+export interface QueryResult<Row> {
+  rows: Row[];
+  rowCount: number | null;
+}
 export interface SqlSession {
   query<Row = Record<string, any>>(sql: string, parameters?: unknown[]): Promise<QueryResult<Row>>;
 }

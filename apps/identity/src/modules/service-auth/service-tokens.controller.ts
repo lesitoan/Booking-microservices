@@ -1,21 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import { Body, Controller, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import type { z } from 'zod';
-import {
-  ContractPipe,
-  CurrentActor,
-  PlainResponse,
-  UserAccess,
-} from '../../platform/nest-http';
-import type { Actor } from '../../platform/auth';
-import { profile } from '../../platform/config';
-import { ApiError } from '../../platform/http';
-import {
-  credentials,
-  emptyBody,
-  registration,
-  serviceTokenRequest,
-} from '../../contracts/identity';
+import { ContractPipe } from '../../platform/nest-http';
+
+import { serviceTokenRequest } from '../../contracts/identity';
 import { AuthService } from '../auth/auth.service';
 import { ServiceCredentialsGuard } from './service-credentials.guard';
 

@@ -1,11 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import {
-  configuredGatewayOriginList,
-  profile,
-  services,
-  serviceUrl,
-} from '../../platform/config';
+import { configuredGatewayOriginList, profile, services, serviceUrl } from '../../platform/config';
 import { ApiError } from '../../platform/http';
 import { actor } from '../../platform/auth';
 import { upstreamFor } from './routes';

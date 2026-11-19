@@ -10,13 +10,23 @@ export function poolFor(service: Service, migration = false): Pool {
     statement_timeout: 8000,
     idle_in_transaction_session_timeout: 10000,
   });
-  pool.on('error', () => process.stderr.write(JSON.stringify({ level: 'error', service, code: 'DATABASE_IDLE_ERROR' }) + '\n'));
+  pool.on('error', () =>
+    process.stderr.write(
+      JSON.stringify({ level: 'error', service, code: 'DATABASE_IDLE_ERROR' }) + '\n',
+    ),
+  );
   return pool;
 }
 
 export function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T>;
-export function transaction<T>(pool: Database, work: (client: SqlSession) => Promise<T>): Promise<T>;
-export async function transaction<T>(pool: Pool | Database, work: (client: any) => Promise<T>): Promise<T> {
+export function transaction<T>(
+  pool: Database,
+  work: (client: SqlSession) => Promise<T>,
+): Promise<T>;
+export async function transaction<T>(
+  pool: Pool | Database,
+  work: (client: any) => Promise<T>,
+): Promise<T> {
   if ('transaction' in pool) return pool.transaction(work);
   const client = await pool.connect();
   let broken = false;

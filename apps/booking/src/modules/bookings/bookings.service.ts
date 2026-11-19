@@ -1,15 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import type {
-  bookingSearch,
-  cancellation,
-  createBooking,
-} from '../../contracts/booking';
+import type { bookingSearch, cancellation, createBooking } from '../../contracts/booking';
 import { transaction } from '../../platform/db';
 import { idempotent, type MutationContext } from '../../platform/idempotency';
 import { delayBookingResponse } from '../../platform/faults';
 import { BookingWorkflowService } from '../workflow/booking-workflow.service';
-
 
 @Injectable()
 export class BookingsService {

@@ -1,20 +1,20 @@
 import { Entity, Column, PrimaryColumn } from 'typeorm';
-@Entity("http_idempotency")
+@Entity('http_idempotency')
 export class HttpIdempotencyEntity {
-  @PrimaryColumn({ name: "actor_id", type: "uuid" })
+  @PrimaryColumn({ name: 'actor_id', type: 'uuid' })
   actorId!: string;
-  @PrimaryColumn({ name: "operation", type: "text" })
+  @PrimaryColumn({ name: 'operation', type: 'text' })
   operation!: string;
-  @PrimaryColumn({ name: "resource", type: "text" })
+  @PrimaryColumn({ name: 'resource', type: 'text' })
   resource!: string;
-  @PrimaryColumn({ name: "key", type: "uuid" })
+  @PrimaryColumn({ name: 'key', type: 'uuid' })
   key!: string;
-  @Column({ name: "fingerprint", type: "text" })
+  @Column({ name: 'fingerprint', type: 'text' })
   fingerprint!: string;
-  @Column({ name: "status", type: "integer" })
+  @Column({ name: 'status', type: 'integer' })
   status!: number;
-  @Column({ name: "body", type: "jsonb" })
+  @Column({ name: 'body', type: 'jsonb' })
   body!: unknown;
-  @Column({ name: "created_at", type: "timestamptz" })
+  @Column({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

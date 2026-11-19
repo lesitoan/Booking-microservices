@@ -5,7 +5,11 @@ import { TypeOrmDatabase, typeOrmOptions } from '../../platform/typeorm-database
 import { inventoryEntities } from './entities';
 @Global()
 @Module({
-  imports: [TypeOrmModule.forRootAsync({ useFactory: () => ({ ...typeOrmOptions('inventory'), entities: inventoryEntities }) })],
+  imports: [
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({ ...typeOrmOptions('inventory'), entities: inventoryEntities }),
+    }),
+  ],
   providers: [TypeOrmDatabase, { provide: DATABASE, useExisting: TypeOrmDatabase }],
   exports: [TypeOrmDatabase, DATABASE],
 })

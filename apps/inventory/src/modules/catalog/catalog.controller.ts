@@ -1,12 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import type { Actor } from '../../platform/auth';
-import {
-  ContractPipe,
-  CurrentActor,
-  Page,
-  UserAccess,
-} from '../../platform/nest-http';
+import { ContractPipe, CurrentActor, Page, UserAccess } from '../../platform/nest-http';
 import { uuid } from '../../contracts/http';
 import { roomQuote, roomSearch } from '../../contracts/inventory';
 import { CatalogService } from './catalog.service';

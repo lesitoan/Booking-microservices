@@ -21,14 +21,21 @@ const routes: [string, string, Service][] = [
   ['GET', '/payments/' + id, 'payment'],
   ['POST', '/payments/' + id + '/check', 'payment'],
   ['GET', '/admin/payments/(reviews|receipts/' + id + '|refunds(/' + id + ')?)', 'payment'],
-  ['POST', '/admin/payments/(reconcile|receipts/' + id + '/refund|refunds/' + id + '/retry)', 'payment'],
+  [
+    'POST',
+    '/admin/payments/(reconcile|receipts/' + id + '/refund|refunds/' + id + '/retry)',
+    'payment',
+  ],
 ];
 
 const routeMatchers = routes.map(([methods, path, service]) => ({
-  methods: methods.split('|'), path: new RegExp('^' + v1 + path + '$'), service,
+  methods: methods.split('|'),
+  path: new RegExp('^' + v1 + path + '$'),
+  service,
 }));
 
 export function upstreamFor(method: string, path: string): Service | undefined {
   if (method === 'POST' && path === '/webhooks/sepay') return 'payment';
-  return routeMatchers.find(route => route.methods.includes(method) && route.path.test(path))?.service;
+  return routeMatchers.find((route) => route.methods.includes(method) && route.path.test(path))
+    ?.service;
 }

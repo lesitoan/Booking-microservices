@@ -13,11 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import {
-  ifMatch,
-  sendIdempotent,
-  type MutationContext,
-} from '../../platform/idempotency';
+import { ifMatch, sendIdempotent, type MutationContext } from '../../platform/idempotency';
 import { ContractPipe, Mutation, Page, UserAccess } from '../../platform/nest-http';
 import { uuid } from '../../contracts/http';
 import { emptyBody } from '../../contracts/identity';

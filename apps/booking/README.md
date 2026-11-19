@@ -1,24 +1,10 @@
-# Booking Service và Saga
+# booking
 
-Ứng dụng NestJS. Sở hữu `booking_db`; Saga nằm trong ứng dụng này theo thiết kế hiện hành, không tách app/DB riêng.
+Service NestJS độc lập. Modules: Bookings, Workflow, Sagas, Participants, Database. Sở hữu `booking_db`, dùng TypeORM.
 
-Module: booking lifecycle, saga coordinator, steps, late-payment recovery workflows, idempotency và operations view. Điều phối Hold/PreparePayment/Confirm/Release/Refund bằng RabbitMQ; REST nội bộ chỉ đọc trusted quote/trạng thái.
+## Chạy riêng
 
-Không quyết định lịch phòng thay Inventory, không sửa receipt/refund thay Payment. Timeout chưa rõ phải query/reconcile; không refund nhầm reservation đã confirmed. State và command outbox commit cùng local transaction.
-
-`booking.module.ts` đăng ký providers bằng NestJS DI. `entrypoints/*.controller.ts` xử lý HTTP; `application` điều phối booking và vận hành Saga; `data` giữ persistence và Saga worker; `core` giữ state machine. `bootstrap/booking-runtime.service.ts` quản lý messaging, jobs, readiness và shutdown qua NestJS lifecycle. Migration đặt trong `database/migrations`.
-
-Tham chiếu: [FR-BK / state machine](../../docs/requirements/SRS.md), [use cases](../../docs/requirements/USE_CASES.md), [messages](../../docs/contracts/MESSAGES.md).
-
-
-## Database
-
-Service dùng TypeORM. Entities ở `src/data/entities.ts`; `TypeOrmModule` đăng ký DataSource riêng với `synchronize: false`. Migration SQL hiện có tiếp tục quản lý schema. Xem [quy trình ORM](../../docs/DEVELOPMENT.md#orm-và-quyền-sở-hữu-database).
-
-
-## Service độc lập
-
-Thư mục này là build context đầy đủ: package.json, package-lock.json, tsconfig.json, Dockerfile, cấu hình mẫu và source riêng. Không import runtime source từ thư mục cha hoặc service khác.
+Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư mục service có manifest, lockfile và build context riêng.
 
 ```sh
 npm ci
@@ -27,6 +13,16 @@ npm test
 node --env-file=.env.dev dist/main.js
 ```
 
-Copy `.env.example` thành `.env.dev` và cấu hình endpoint/credential của service. Build image riêng bằng `docker build -t booking-booking:local .`. `src/modules` chia theo chức năng; `src/platform` là hạ tầng thuộc riêng service; `src/contracts` là snapshot wire v1.
+Build image: `docker build -t booking-booking:local .`. Image chỉ chứa dependency production, mã biên dịch và migration của service này. Health endpoints: `/health/live`, `/health/ready`. Cổng theo `PORT`, ví dụ cấu hình mẫu là 3000.
 
-Migration riêng: cấu hình BOOKING_MIGRATION_URL trong file môi trường dành cho migration, rồi chạy `node --env-file=.env.migration dist/cli/migrate.js`. Runtime không cần migration credential.
+## Source
+
+- `src/modules`: chức năng; controller, service, repository nằm gần nhau.
+- `src/domain`: quy tắc và kiểu nghiệp vụ của service (nếu có).
+- `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
+- `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
+- `test`: kiểm tra ranh giới source.
+
+## Database
+
+Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Tạo `.env.migration` chỉ chứa `BOOKING_MIGRATION_URL`, chạy `node --env-file=.env.migration dist/cli/migrate.js`. Runtime không cần tài khoản migration. State, inbox và outbox dùng cùng local transaction.

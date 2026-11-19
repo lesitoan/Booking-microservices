@@ -18,9 +18,11 @@ class TypeOrmSession implements SqlSession {
 
 @Injectable()
 export class TypeOrmDatabase extends TypeOrmSession implements Database {
-  constructor(private readonly source: DataSource) { super(source.manager); }
+  constructor(private readonly source: DataSource) {
+    super(source.manager);
+  }
   transaction<T>(work: (session: SqlSession) => Promise<T>): Promise<T> {
-    return this.source.transaction(manager => work(new TypeOrmSession(manager)));
+    return this.source.transaction((manager) => work(new TypeOrmSession(manager)));
   }
 }
 
@@ -37,6 +39,11 @@ export function typeOrmOptions(service: Service) {
     migrationsRun: false,
     logging: false as const,
     retryAttempts: 1,
-    extra: { max: 10, connectionTimeoutMillis: 2000, statement_timeout: 8000, idle_in_transaction_session_timeout: 10000 },
+    extra: {
+      max: 10,
+      connectionTimeoutMillis: 2000,
+      statement_timeout: 8000,
+      idle_in_transaction_session_timeout: 10000,
+    },
   };
 }

@@ -3,7 +3,9 @@ import { z } from 'zod';
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const password = z.string().min(10).max(128);
 export const registration = z.strictObject({
-  email, password, displayName: z.string().trim().min(1).max(120),
+  email,
+  password,
+  displayName: z.string().trim().min(1).max(120),
 });
 export const credentials = z.strictObject({ email, password });
 export const emptyBody = z.strictObject({}).default({});

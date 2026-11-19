@@ -4,12 +4,7 @@ import type { z } from 'zod';
 import { uuid } from '../../contracts/http';
 import { emptyBody } from '../../contracts/identity';
 import { sendIdempotent, type MutationContext } from '../../platform/idempotency';
-import {
-  BookingScope,
-  ContractPipe,
-  Mutation,
-  UserAccess,
-} from '../../platform/nest-http';
+import { BookingScope, ContractPipe, Mutation, UserAccess } from '../../platform/nest-http';
 import { PaymentOperationsService } from './payment-operations.service';
 
 @Controller()
