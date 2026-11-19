@@ -63,4 +63,4 @@ docs/                    # Yêu cầu, kiến trúc, contracts, ADR và tài li�
 
 ## Chạy và kiểm thử
 
-Chạy `pnpm infra:env dev` để tạo file `.env.dev` trong thư mục của từng service. Dùng `pnpm dev:remote` để khởi động backend với PostgreSQL và RabbitMQ trên server. Xem các lệnh thiết lập và kiểm thử trong [hướng dẫn phát triển](docs/DEVELOPMENT.md).
+Chạy `pnpm infra:env dev` để tạo/nâng cấp env độc lập của từng service; `.env.example` khớp danh sách biến runtime và `.env.migration.example` dành riêng migration. Trong từng service, dùng `npm run dev`; dùng `pnpm dev:remote` nếu muốn launcher chung. Cấu hình ghép Compose ở `config/dev/.env`. Xem các lệnh thiết lập và kiểm thử trong [hướng dẫn phát triển](docs/DEVELOPMENT.md).

@@ -55,7 +55,29 @@ Nginx dùng Docker DNS để cập nhật địa chỉ replica và round-robin H
 
 ## Cấu hình phát triển với hạ tầng remote
 
-`pnpm infra:env dev` tạo file runtime riêng `apps/<service>/.env.dev` và migration riêng `apps/<service>/.env.migration`. Với cấu hình cũ, `node tools/split-dev-migrations.mjs` tách migration credential mà không sửa runtime credential. Dùng `pnpm build` rồi `pnpm dev:remote` nếu muốn launcher local; hoặc tự chạy từng service. Compose cũng dùng hạ tầng remote khi `COMPOSE_PROFILES` rỗng và URL trong file của từng service trỏ tới server. `REMOTE_CA_FILE` tùy chọn gắn CA đã xác nhận, không tắt kiểm tra TLS.
+Mỗi service sở hữu đầy đủ `apps/<service>/.env.dev`, có cùng danh sách biến với `.env.example`. Bốn service nghiệp vụ có `.env.migration` và `.env.migration.example` riêng; runtime không đọc credential migration. Gateway không giữ cấu hình chung của backend khác.
+
+`pnpm infra:env dev` tạo hoặc nâng cấp các file cũ, giữ nguyên credential và các tùy chỉnh đã nằm trong đúng service. Sau khi nâng cấp, đổi port/URL/JWT/CORS của một service không thay cấu hình service khác. Có thể chép riêng service và chạy:
+
+```sh
+cd apps/inventory
+npm ci
+npm run build
+npm run migrate:dev
+npm run dev
+```
+
+Cấu hình mẫu dùng Identity 8081, Inventory 8082, Booking 8083, Payment 8084 và Gateway 8080 trên máy. `npm run dev` chỉ đọc `.env.dev` trong thư mục đó. `npm run migrate:dev` chỉ đọc `.env.migration`. Một service có thể chạy khi thiếu file env của tất cả service khác, miễn các dependency bên ngoài theo URL của nó đang hoạt động. Biến được export trong shell có độ ưu tiên cao hơn file, theo quy tắc Node `--env-file`.
+
+`config/dev/.env` chỉ chứa cấu hình ghép hệ thống (project name, published port, profile, đường dẫn file/image). Compose cho hạ tầng remote:
+
+```sh
+docker compose --env-file config/dev/.env up -d --wait
+```
+
+Compose chỉ ghi đè bind/port và địa chỉ HTTP trong mạng container. JWT issuer, CORS, profile ứng dụng, service secret, database và broker được đọc từ env riêng của từng service. Với TLS, cấu hình `NODE_EXTRA_CA_CERTS` trong env runtime/migration để chạy riêng; `REMOTE_CA_FILE` trong file topology dùng để mount CA vào container. Không tắt kiểm tra TLS.
+
+Profile test/benchmark cũng tạo file runtime đầy đủ `config/<profile>/.env.<service>` và file migration riêng. Các file cũ gộp credential chỉ còn là đầu vào chuyển đổi, không được launcher/runtime đọc.
 
 ## Kiểm thử
 

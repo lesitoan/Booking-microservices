@@ -30,3 +30,9 @@ Các bài mới dùng profile test local và payment adapter giả lập, không
 Image đang chạy: booking-identity:local, booking-inventory:local, booking-booking:local, booking-payment:local, booking-api-gateway:local. API test: http://localhost:18080/api/v1.
 
 Lệnh tái kiểm tra và cập nhật từng service ở [DEVELOPMENT](DEVELOPMENT.md). Nginx có thời gian hội tụ DNS khi replica dừng đột ngột; transport error có thể xảy ra trong khoảng này. Proxy không tự phát lại mutation. Gateway rate limit hiện tính theo replica; giới hạn tổng cần được áp dụng tại ingress khi triển khai public nhiều Gateway.
+
+## Cập nhật env độc lập — 19/11/2026
+
+Mỗi service hiện sở hữu runtime env đầy đủ, khớp danh sách biến với `.env.example`; bốn service nghiệp vụ có `.env.migration.example` riêng. Launcher chỉ chuyển nguyên cấu hình của từng service, không lấy JWT/CORS/secret từ Gateway. Identity admin có thể chạy mà không cần env của service khác. Compose chỉ ánh xạ mạng container và CA; cấu hình topology ở `config/dev/.env`.
+
+Đã nâng cấp file dev/test hiện có và đối chiếu giữ nguyên credential. Kiểm thử sau cập nhật: 5 boundary của service, 15 bài contract/env/architecture và 32/32 integration đạt. Gateway đã được khởi động trực tiếp với `.env.dev` của nó và trả HTTP 200 tại `/health/live`; tiến trình kiểm tra đã dừng. Stack test tiếp tục healthy tại cổng 18080.
