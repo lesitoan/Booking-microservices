@@ -44,3 +44,9 @@ Cấu hình hiện hành thay thế cơ chế env migration riêng: mỗi servic
 Đã build năm backend và rebuild bốn image có thay đổi migration. Kiểm thử đạt: 5 boundary service, 19 bài contract/env/architecture và 36/36 integration. Bốn bài mới xác nhận tài khoản runtime không phải superuser và có thể tạo/sửa bảng trong transaction rồi rollback. Cả bốn lệnh `npm run migrate:dev` đã chạy thành công trên database dev với URL chung.
 
 Runner dev riêng từng service nạp `.env.dev` trước khi Node khởi động để `NODE_EXTRA_CA_CERTS` có hiệu lực; TLS vẫn được xác minh. Placeholder CA rỗng được tạo trong thư mục cấu hình local, không cần file placeholder trong source.
+
+## Cập nhật contracts thuộc service — 19/11/2026
+
+Đã bỏ thư mục `contracts` ở root. Các validator runtime vẫn thuộc `apps/<service>/src/contracts`; generator và OpenAPI chuyển về `apps/<service>/scripts/generate-openapi.mjs` và `docs/openapi.json`. Payment generator dùng đúng DTO runtime của Payment. Gateway nhận snapshot JSON tại `docs/upstreams`, thêm namespace component và chỉ xuất route allowlist công khai. Công cụ root chỉ chạy lệnh của service và cập nhật các snapshot JSON.
+
+Đã bảo toàn 46 operation của các service; OpenAPI public Gateway có 41 operation và không xuất HTTP nội bộ. Sinh spec và kiểm thử chạy được khi không có `contracts` hoặc `node_modules` ở root. Đạt 5 boundary service và 21 bài contract/env/architecture. Inventory và Gateway được chép ra ngoài repository, chạy npm ci/build/openapi/test thành công. Không thay đổi logic nghiệp vụ hoặc database; không cần rebuild container cho thay đổi tài liệu này.

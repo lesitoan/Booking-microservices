@@ -7,7 +7,7 @@ Mỗi thư mục trong `apps/identity`, `apps/inventory`, `apps/booking`, `apps/
 Từ root, cần pnpm 11.25 cho công cụ điều phối và Docker Compose:
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install
 pnpm infra:env test
 docker compose --env-file config/test/.env up -d --build --wait
 ```
@@ -92,11 +92,11 @@ pnpm test:concurrency
 
 `pnpm test` chạy boundary test của từng service, architecture check, contract và kiểm tra scope môi trường. Integration kiểm tra auth, CRUD, booking/payment, rollback ORM/SQL, outbox/inbox, timeout/restart và hoàn tiền giả lập. Scaling test kiểm tra Nginx thực sự phân phối tới các replica. Concurrency test dùng 100 Customer và hai Inventory qua 20 vòng tranh phòng. Chỉ chạy các bài này trên profile test riêng.
 
-Spec HTTP ở [OpenAPI](../contracts/openapi/openapi.json); command/result ở [Messages](contracts/MESSAGES.md). Contracts trung tâm là tài liệu/tooling và fixture tương thích; runtime service không import chúng. Mỗi thay đổi wire cần giữ tương thích hoặc phát hành phiên bản mới.
+Spec HTTP ở [OpenAPI](../apps/api-gateway/docs/openapi.json); command/result ở [Messages](contracts/MESSAGES.md). Schema/DTO và generator thuộc service sở hữu; không còn thư mục contracts ở root. OpenAPI từng backend nằm tại `apps/<service>/docs/openapi.json`; bản public của Gateway tổng hợp từ snapshot JSON do từng backend phát hành. Mỗi thay đổi wire cần giữ tương thích hoặc phát hành phiên bản mới.
 
 ## Gọi API từ Gateway
 
-File [OpenAPI 3.1](../contracts/openapi/openapi.json) mô tả route, schema và yêu cầu quyền. Các route nghiệp vụ public dùng `/api/v1`. Route `/internal/v1` đi trực tiếp trong mạng backend với service token phù hợp.
+File [OpenAPI 3.1](../apps/api-gateway/docs/openapi.json) mô tả route, schema và yêu cầu quyền. Các route nghiệp vụ public dùng `/api/v1`. Route `/internal/v1` đi trực tiếp trong mạng backend với service token phù hợp.
 
 | Luồng | Các bước gọi chính |
 | --- | --- |
@@ -135,3 +135,11 @@ Log JSON HTTP có `correlationId`, status và `durationMs`. Booking ghi riêng t
 Bằng chứng kiểm thử sau khi tách service nằm trong [báo cáo tách service](SERVICE_ISOLATION_REPORT.md).
 
 Lệnh dev/migrate của mỗi service nạp `.env.dev` trước khi tạo tiến trình Node ứng dụng. Điều này bảo đảm `NODE_EXTRA_CA_CERTS` có hiệu lực ngay khi Node khởi động; biến được export trong shell vẫn có độ ưu tiên cao hơn file. Runner nằm riêng trong `apps/<service>/scripts`, không phụ thuộc launcher root.
+
+## Sinh OpenAPI thuộc từng service
+
+Trong thư mục service, chạy `npm run build` rồi `npm run openapi`; kết quả ở `docs/openapi.json`. Generator chỉ import validator/DTO từ build của chính service, không cần dependency hoặc contracts ở root. Identity, Inventory, Booking và Payment công bố cả HTTP public/internal của mình.
+
+Gateway tạo spec public từ các bản JSON đã xuất, giữ tại `apps/api-gateway/docs/upstreams`. Khi chủ động cập nhật API, chạy `pnpm openapi` từ root để sinh lại bốn spec backend, cập nhật snapshot Gateway rồi sinh spec public; công cụ root chỉ điều phối lệnh và chép JSON. Có thể cập nhật riêng snapshot của một backend khi phát hành, rồi chạy `npm run openapi` trong Gateway. Tên component được thêm namespace service để tránh xung đột schema. Các route `/internal/*` không được đưa vào spec public Gateway.
+
+`node tools/check-standalone.mjs inventory` kiểm chứng một service được chép ra ngoài repository có thể cài/build/sinh OpenAPI/test độc lập. Thư mục `tests/contracts` ở root chỉ chạy kiểm thử hệ thống; không chứa schema dùng chung cho runtime.

@@ -1,6 +1,6 @@
 # Hợp đồng command/result và Saga — v1
 
-**Đặc tả thiết kế 0.3.** Message v1 được kiểm tra qua schema và consumer ứng dụng. Ràng buộc theo [SRS](../requirements/SRS.md), state machine ở mục 7. Schema thực thi thuộc [`packages/contracts/events`](../../packages/contracts/events).
+**Đặc tả thiết kế 0.3.** Message v1 được kiểm tra qua schema và consumer ứng dụng. Ràng buộc theo [SRS](../requirements/SRS.md), state machine ở mục 7. Schema thực thi thuộc từng service: [Booking](../../apps/booking/src/contracts/events), [Inventory](../../apps/inventory/src/contracts/events), [Payment](../../apps/payment/src/contracts/events).
 
 ## 1. Envelope
 

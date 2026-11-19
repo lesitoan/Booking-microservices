@@ -42,7 +42,7 @@ Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho 
 | [Kiến trúc](docs/architecture/ARCHITECTURE.md) | C4, dữ liệu theo service, transaction, Saga và deployment |
 | [HTTP API](docs/contracts/HTTP_API.md) / [Messages](docs/contracts/MESSAGES.md) | Hợp đồng giao tiếp, quyền, lỗi, idempotency và versioning |
 | [Nghiệm thu](docs/requirements/ACCEPTANCE.md) và [báo cáo API](docs/API_ACCEPTANCE_REPORT.md) | Kịch bản, kết quả chạy và số đo |
-| [OpenAPI](contracts/openapi/openapi.json) | Schema request/response để thử route và tích hợp frontend |
+| [OpenAPI](apps/api-gateway/docs/openapi.json) | Schema request/response để thử route và tích hợp frontend |
 | [ADR](docs/adr/README.md) | Lý do lựa chọn kiến trúc và đánh đổi |
 | Kết quả SePay (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git) | Bằng chứng thử nghiệm provider theo tài khoản và môi trường |
 
@@ -52,7 +52,8 @@ Hạ tầng dùng PostgreSQL với bốn database và role riêng, RabbitMQ cho 
 
 ```text
 apps/                     # API Gateway, Identity, Inventory, Booking, Payment, Web
-contracts/                # Spec HTTP/OpenAPI và wire v1, không là runtime dependency
+apps/*/src/contracts/    # Schema wire thuộc từng service
+apps/*/docs/openapi.json  # Spec HTTP thuộc từng service
 apps/*/src/platform/      # Hạ tầng riêng của từng service
 infra/                    # Cấu hình Docker, PostgreSQL, RabbitMQ
 tests/                   # Kiểm thử tích hợp, concurrency, fault và load

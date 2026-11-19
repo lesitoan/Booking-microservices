@@ -16,7 +16,7 @@ Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách
 | [Messages](contracts/MESSAGES.md) | Commands/results, Saga, deadline và delivery semantics? |
 | [Nghiệm thu](requirements/ACCEPTANCE.md) | Bằng chứng nào chứng minh yêu cầu đã đạt? |
 | [Checklist triển khai API](API_TASKS.md) | Cần hoàn thành những bước nào từ khởi tạo backend đến bàn giao API? |
-| [OpenAPI](../packages/contracts/openapi/openapi.json) | Đọc schema thực thi và gọi thử các operation |
+| [OpenAPI](../apps/api-gateway/docs/openapi.json) | Đọc schema thực thi và gọi thử các operation |
 | [Báo cáo nghiệm thu API](API_ACCEPTANCE_REPORT.md) | Các ca đã chạy, giới hạn và benchmark |
 | [ADR](adr/README.md) | Vì sao lựa chọn kiến trúc này và chấp nhận đánh đổi nào? |
 

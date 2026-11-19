@@ -1,6 +1,8 @@
 # Hợp đồng HTTP — v1
 
-**Đặc tả thiết kế 0.3.** [OpenAPI thực thi](../../packages/contracts/openapi/openapi.json) đi cùng mã backend. Nghiệp vụ theo [SRS](../requirements/SRS.md). Contract này quy định route, quyền và semantics HTTP; schema thực thi phải khớp đặc tả, không suy ra trực tiếp từ ORM entity.
+**Đặc tả thiết kế 0.3.** [OpenAPI thực thi](../../apps/api-gateway/docs/openapi.json) đi cùng mã backend. Nghiệp vụ theo [SRS](../requirements/SRS.md). Contract này quy định route, quyền và semantics HTTP; schema thực thi phải khớp đặc tả, không suy ra trực tiếp từ ORM entity.
+
+OpenAPI ở Gateway chỉ mô tả API công khai. HTTP nội bộ thuộc spec của từng service: [Identity](../../apps/identity/docs/openapi.json), [Inventory](../../apps/inventory/docs/openapi.json), [Booking](../../apps/booking/docs/openapi.json), [Payment](../../apps/payment/docs/openapi.json).
 
 ## 1. Quy ước chung
 

@@ -95,7 +95,8 @@ apps/<service>/
   database/migrations/       # Bốn service nghiệp vụ
   prisma/                    # Identity và Payment
   test/
-contracts/{openapi,events}/  # Spec/tooling, không là runtime SDK
+apps/*/docs/openapi.json   # Spec từng service
+apps/api-gateway/docs/upstreams/ # Snapshot JSON từ backend
 compose.yaml                # Ghép image, DB/broker và Nginx discovery
 infra/{docker,postgres,rabbitmq,nginx}/
 tests/{contracts,integration,architecture,scaling,concurrency}/
@@ -113,7 +114,7 @@ Identity và Payment dùng Prisma với schema/client riêng; Inventory và Book
 4. Core/ports khai báo repository, clock, event publication, participant read client và PaymentProvider interface cần thiết.
 5. Data adapters hiện thực ports, chịu trách nhiệm SQL/transaction, broker, auth verification plumbing và SePay normalization.
 6. Bootstrap là nơi wiring DI/config; domain không đọc `.env`.
-7. `contracts` chứa kiểu/schema wire, không chia sẻ aggregate/ORM entity; `apps/<service>/src/platform` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật thuộc service đó; runtime không dùng package hạ tầng chung. Các lớp application và domain thuộc module của từng service.
+7. `apps/<service>/src/contracts` chứa schema wire riêng của service, không chia sẻ aggregate/ORM entity; `apps/<service>/src/platform` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật thuộc service đó; runtime không dùng package hạ tầng chung. Các lớp application và domain thuộc module của từng service.
 
 ### 5.2. Module theo service
 

@@ -20,9 +20,9 @@ Checklist ghi tiến độ triển khai và kiểm thử của từng hạng m�
 
 ## M0. Chuẩn bị workspace và hạ tầng
 
-- [x] **API-001** Tạo pnpm workspace và bootstrap năm ứng dụng NestJS trong `apps`. Cấu hình build, typecheck và test. Giữ ranh giới `entrypoints/core/data` cho bốn service nghiệp vụ. Đặt schema HTTP và message dùng chung trong `packages/contracts`.
+- [x] **API-001** Bootstrap năm ứng dụng NestJS độc lập trong `apps`, mỗi ứng dụng có dependency/lockfile/build/test và feature module riêng. Schema HTTP/message, generator và OpenAPI thuộc từng service; Gateway chỉ tổng hợp bản JSON công khai, không dùng contracts source chung.
 - [x] **API-002** Chuẩn bị bộ tạo file môi trường, xác thực cấu hình lúc khởi động và tách profile phát triển, kiểm thử và demo. Cấu hình upstream, DB, broker, JWT, CORS và SePay theo môi trường. Ghi hướng dẫn lấy secret qua kênh riêng và giữ giá trị thật ngoài Git, log và mã nguồn.
-- [x] **API-003** Xác nhận môi trường PostgreSQL và RabbitMQ phục vụ phát triển. Dùng biến môi trường để kết nối hạ tầng được cấp hoặc hạ tầng test riêng. Kiểm tra TLS nếu kết nối từ xa, bốn DB với role riêng cho ứng dụng và migration, `btree_gist` ở Inventory, quyền publish/consume và giới hạn producer theo routing key.
+- [x] **API-003** Xác nhận môi trường PostgreSQL và RabbitMQ phục vụ phát triển. Dùng biến môi trường để kết nối hạ tầng được cấp hoặc hạ tầng test riêng. Kiểm tra TLS nếu kết nối từ xa, bốn DB với một role riêng cho mỗi service, dùng chung cho ứng dụng và migration, `btree_gist` ở Inventory, quyền publish/consume và giới hạn producer theo routing key.
 - [x] **API-004** Tạo cấu hình Compose backend để tái lập từ bản checkout sạch. Thêm migration/seed phiên bản đầu cho từng DB, named volumes và dữ liệu demo một cơ sở. Tách dữ liệu thử nghiệm gây lỗi và đo tải khỏi môi trường phát triển dùng chung.
 - [x] **API-005** Định nghĩa định dạng lỗi, validation, phân trang, tiền nguyên VND, ngày lưu trú và thời điểm UTC, correlation ID, health live/ready và log có che dữ liệu nhạy cảm. Khởi tạo khung OpenAPI v1 và schema envelope RabbitMQ.
 
