@@ -1,15 +1,16 @@
 import { Controller, Get, Param, Headers } from '@nestjs/common';
-import { BookingScope, ContractPipe } from '../../../../packages/technical/nest-http';
-import { uuid } from '../../../../packages/contracts/http';
-import { CatalogService } from '../application/catalog.service';
+import { BookingScope, ContractPipe } from '../../platform/nest-http';
+import { uuid } from '../../contracts/http';
+import { QuotesService } from '../quotes/quotes.service';
+import { ReservationsService } from '../reservations/reservations.service';
 
 @Controller('internal/v1/inventory')
 export class InventoryInternalController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(private readonly quotes: QuotesService, private readonly reservations: ReservationsService) {}
   @Get('reservations/:id')
   @BookingScope('inventory', 'reservation:read')
   reservation(@Param('id', new ContractPipe(uuid)) id: string) {
-    return this.catalog.reservation(id);
+    return this.reservations.read(id);
   }
   @Get('quotes/:id')
   @BookingScope('inventory', 'quote:read')
@@ -17,6 +18,6 @@ export class InventoryInternalController {
     @Param('id', new ContractPipe(uuid)) id: string,
     @Headers('x-booking-actor') owner: string,
   ) {
-    return this.catalog.getQuote(id, new ContractPipe(uuid).transform(owner));
+    return this.quotes.getQuote(id, new ContractPipe(uuid).transform(owner));
   }
 }

@@ -1,15 +1,15 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import type { Actor } from '../../../../packages/technical/auth';
+import type { Actor } from '../../platform/auth';
 import {
   ContractPipe,
   CurrentActor,
   Page,
   UserAccess,
-} from '../../../../packages/technical/nest-http';
-import { uuid } from '../../../../packages/contracts/http';
-import { roomQuote, roomSearch } from '../../../../packages/contracts/inventory';
-import { CatalogService } from '../application/catalog.service';
+} from '../../platform/nest-http';
+import { uuid } from '../../contracts/http';
+import { roomQuote, roomSearch } from '../../contracts/inventory';
+import { CatalogService } from './catalog.service';
 
 @Controller('api/v1')
 export class CatalogController {

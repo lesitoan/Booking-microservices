@@ -8,13 +8,13 @@ import type {
   updateProperty,
   dateRange,
   updatePrices,
-} from '../../../../packages/contracts/inventory';
-import { transaction } from '../../../../packages/technical/db';
-import { ApiError } from '../../../../packages/technical/http';
-import { idempotent, type MutationContext } from '../../../../packages/technical/idempotency';
-import { adminRangeMaxNights, daysBetween } from '../core/catalog';
-import { Catalog, property, room } from '../data/catalog';
-import { Reservations } from '../data/reservations';
+} from '../../contracts/inventory';
+import { transaction } from '../../platform/db';
+import { ApiError } from '../../platform/http';
+import { idempotent, type MutationContext } from '../../platform/idempotency';
+import { adminRangeMaxNights, daysBetween } from '../../domain/catalog';
+import { CatalogRepository, property, room } from './catalog.repository';
+import { QuotesService } from '../quotes/quotes.service';
 
 function validateRange(range: { fromDate: string; toDate: string }): void {
   const length = daysBetween(range.fromDate, range.toDate);
@@ -25,8 +25,8 @@ function validateRange(range: { fromDate: string; toDate: string }): void {
 @Injectable()
 export class CatalogService {
   constructor(
-    private readonly catalog: Catalog,
-    private readonly reservations: Reservations,
+    private readonly catalog: CatalogRepository,
+    private readonly quotes: QuotesService,
   ) {}
   property() {
     return property(this.catalog.pool);
@@ -38,7 +38,7 @@ export class CatalogService {
     return room(this.catalog.pool, id, includeArchived);
   }
   quote(owner: string, input: z.infer<typeof roomQuote>) {
-    return this.catalog.quote(owner, input);
+    return this.quotes.quote(owner, input);
   }
   editProperty(input: z.infer<typeof updateProperty>, version: number) {
     return this.catalog.editProperty(input, version);
@@ -91,11 +91,5 @@ export class CatalogService {
   calendar(id: string, range: z.infer<typeof dateRange>) {
     validateRange(range);
     return this.catalog.calendar(id, range.fromDate, range.toDate);
-  }
-  reservation(id: string) {
-    return this.reservations.read(id);
-  }
-  getQuote(id: string, owner: string) {
-    return this.catalog.getQuote(id, owner);
   }
 }

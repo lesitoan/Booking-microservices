@@ -1,15 +1,15 @@
-import { ormManager } from '../../../../packages/technical/typeorm-database';
-import { PropertyProfileEntity, RoomEntity, DailyPriceEntity, QuoteEntity } from './entities';
+import { ormManager } from '../../platform/typeorm-database';
+import { PropertyProfileEntity, RoomEntity, DailyPriceEntity, QuoteEntity } from '../database/entities';
 import { MoreThanOrEqual, LessThan, And } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
-import { DATABASE } from '../../../../packages/technical/database';
+import { DATABASE } from '../../platform/database';
 import { randomUUID } from 'node:crypto';
-import type { Database, SqlSession } from '../../../../packages/technical/database';
+import type { Database, SqlSession } from '../../platform/database';
 import type { z } from 'zod';
-import type { createRoom, updateRoom, updateProperty, roomQuote, roomSearch, adminRoomSearch } from '../../../../packages/contracts/inventory';
-import { transaction, sqlCode } from '../../../../packages/technical/db';
-import { ApiError } from '../../../../packages/technical/http';
-import { daysBetween, quoteLifetimeSeconds, validStay, timezone, type Quote } from '../core/catalog';
+import type { createRoom, updateRoom, updateProperty, roomQuote, roomSearch, adminRoomSearch } from '../../contracts/inventory';
+import { transaction, sqlCode } from '../../platform/db';
+import { ApiError } from '../../platform/http';
+import { daysBetween, quoteLifetimeSeconds, validStay, timezone, type Quote } from '../../domain/catalog';
 
 type Property = {
   name: string; city: string; address: string; description: string; imageUrls: string[];
@@ -21,8 +21,8 @@ type Room = {
 };
 type Search = z.infer<typeof roomSearch> & { includeArchived?: boolean };
 const roomColumns = 'r.id,r.code,r.description,r.capacity,r.base_price::text AS "basePrice",r.amenities,r.image_urls AS "imageUrls",r.active,r.version';
-const occupied = "(state='CONFIRMED' OR (state='HELD' AND expires_at > statement_timestamp()))";
-const notFound = () => new ApiError(404, 'NOT_FOUND', 'Resource not found.');
+export const occupied = "(state='CONFIRMED' OR (state='HELD' AND expires_at > statement_timestamp()))";
+export const notFound = () => new ApiError(404, 'NOT_FOUND', 'Resource not found.');
 
 function guardVersion(actual: number, expected: number): void {
   if (actual !== expected) throw new ApiError(409, 'VERSION_CONFLICT', 'Resource version has changed.');
@@ -51,7 +51,7 @@ export async function room(db: SqlSession, id: string, includeArchived = false, 
   return row;
 }
 
-async function databaseTime(db: Database | SqlSession) {
+export async function databaseTime(db: Database | SqlSession) {
   const { rows } = await db.query<{ now: Date; today: string }>(
     'SELECT observed AS now,((observed AT TIME ZONE $1)::date)::text AS today FROM (SELECT clock_timestamp() AS observed) t', [timezone],
   );
@@ -59,7 +59,7 @@ async function databaseTime(db: Database | SqlSession) {
 }
 
 @Injectable()
-export class Catalog {
+export class CatalogRepository {
   constructor(@Inject(DATABASE) readonly pool: Database) {}
 
   async listRooms(query: Search | z.infer<typeof adminRoomSearch>) {
@@ -164,44 +164,4 @@ export class Catalog {
     return { roomId: id, fromDate: from, toDate: to, reservations: rows };
   }
 
-  async quote(ownerId: string, input: z.infer<typeof roomQuote>): Promise<Quote> {
-    return transaction(this.pool, async db => {
-      const profile = await property(db, 'FOR SHARE');
-      const { roomId, checkIn, checkOut, guestCount } = input;
-      const entry = await room(db, roomId, true, 'FOR SHARE');
-      const { now, today } = await databaseTime(db);
-      if (!validStay(checkIn, checkOut, today)) throw new ApiError(422, 'INVALID_STAY', 'Stay dates are outside the booking window.');
-      if (!profile.acceptingBookings) throw new ApiError(409, 'PROPERTY_NOT_ACCEPTING_BOOKINGS', 'Property has paused new bookings.');
-      if (!entry.active) throw new ApiError(409, 'ROOM_INACTIVE', 'Room is not active.');
-      if (guestCount > entry.capacity) throw new ApiError(409, 'CAPACITY_EXCEEDED', 'Room capacity would be exceeded.');
-      const busy = await db.query("SELECT 1 FROM reservations WHERE room_id=$1 AND stay && daterange($2::date,$3::date,'[)') AND " + occupied + ' LIMIT 1',
-        [roomId, checkIn, checkOut]);
-      if (busy.rowCount) throw new ApiError(409, 'ROOM_UNAVAILABLE', 'Room is occupied during this stay.');
-      const prices = await this.prices(db, roomId, checkIn, checkOut);
-      const overrides = new Map(prices.overrides.map(price => [price.date, price.amount]));
-      const nights = daysBetween(checkIn, checkOut);
-      const nightlyPrices = Array.from({ length: nights }, (_, offset) => {
-        const date = new Date(Date.parse(checkIn) + offset * 86400000).toISOString().slice(0, 10);
-        return { date, amount: overrides.get(date) ?? entry.basePrice };
-      });
-      const totalAmount = nightlyPrices.reduce((sum, price) => sum + BigInt(price.amount), 0n).toString();
-      const expiresAt = new Date(now.getTime() + quoteLifetimeSeconds * 1000).toISOString();
-      const quote: Quote = {
-        quoteId: randomUUID(), roomId, checkIn, checkOut, guestCount, nights, nightlyPrices, totalAmount,
-        currency: 'VND', expiresAt, availabilityGuaranteed: false,
-      };
-      await ormManager(db).getRepository(QuoteEntity).insert({
-        id: quote.quoteId, roomId, ownerId, checkIn, checkOut, guestCount, snapshot: quote, createdAt: now, expiresAt: new Date(expiresAt),
-      });
-      return quote;
-    });
-  }
-
-  async getQuote(id: string, ownerId: string): Promise<Quote & { ownerId: string }> {
-    const entry = await ormManager(this.pool).getRepository(QuoteEntity).findOneBy({ id, ownerId });
-    if (!entry) throw notFound();
-    const observed = await databaseTime(this.pool);
-    if (entry.expiresAt <= observed.now) throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');
-    return { ...entry.snapshot as Quote, ownerId };
-  }
 }

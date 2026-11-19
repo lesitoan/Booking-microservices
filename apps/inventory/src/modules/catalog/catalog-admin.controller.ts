@@ -17,10 +17,10 @@ import {
   ifMatch,
   sendIdempotent,
   type MutationContext,
-} from '../../../../packages/technical/idempotency';
-import { ContractPipe, Mutation, Page, UserAccess } from '../../../../packages/technical/nest-http';
-import { uuid } from '../../../../packages/contracts/http';
-import { emptyBody } from '../../../../packages/contracts/identity';
+} from '../../platform/idempotency';
+import { ContractPipe, Mutation, Page, UserAccess } from '../../platform/nest-http';
+import { uuid } from '../../contracts/http';
+import { emptyBody } from '../../contracts/identity';
 import {
   adminRoomSearch,
   createRoom,
@@ -28,8 +28,8 @@ import {
   updatePrices,
   updateProperty,
   updateRoom,
-} from '../../../../packages/contracts/inventory';
-import { CatalogService } from '../application/catalog.service';
+} from '../../contracts/inventory';
+import { CatalogService } from './catalog.service';
 function etag(response: Response, data: { version: number }): void {
   response.set('ETag', '"' + data.version + '"');
 }
