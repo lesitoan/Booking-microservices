@@ -9215,6 +9215,15 @@
       "payment_Payment": {
         "type": "object",
         "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "test",
+              "sandbox"
+            ],
+            "description": "Provider environment; sandbox and test never represent Live payments."
+          },
           "attemptId": {
             "type": "string",
             "format": "uuid"
@@ -9404,6 +9413,7 @@
           }
         },
         "required": [
+          "environment",
           "attemptId",
           "bookingId",
           "state",

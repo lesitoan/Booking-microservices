@@ -4,7 +4,7 @@ Next.js App Router + TypeScript, Redux Toolkit, React Redux, RTK Query, Tailwind
 
 ## Chạy local
 
-Backend cần chạy trước tại Gateway cổng 18080. Trong thư mục này:
+Backend sandbox cần chạy trước tại Gateway cổng 18080: từ root dùng `node infra/docker/start-sandbox.mjs --https` và giữ terminal mở để nhận webhook. Cấu hình dev đã có thông tin SePay; không dùng bộ test nội bộ để demo QR. Xem [thanh toán sandbox](docs/SANDBOX_PAYMENT.md). Trong thư mục này:
 
 ```powershell
 npm ci

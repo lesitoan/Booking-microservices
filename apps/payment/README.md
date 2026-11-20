@@ -36,3 +36,9 @@ Payment giữ raw webhook bytes, xác thực trước khi nhận; lưu verdict/d
 ## OpenAPI
 
 `npm run build` rồi `npm run openapi` tạo `docs/openapi.json` bằng schema/DTO từ build của chính service. Generator ở `scripts/generate-openapi.mjs`; không cần contracts hoặc dependency ở root. Spec gồm HTTP public, internal và health của service này.
+
+## Demo web với SePay sandbox
+
+Dùng cấu hình `apps/payment/.env.dev` đã có `PAYMENT_ADAPTER=sandbox`. Từ root, chạy `node infra/docker/start-sandbox.mjs --https`: backend dev ở 18080, callback HTTPS chỉ mở webhook và vẫn xác thực API Key. Bộ `config/test` dùng adapter nội bộ, không có QR SePay; dữ liệu/volume của bộ này được giữ. Không sao chép token lên FE.
+
+Payment response có `environment` (`sandbox`, `test`, `disabled`) để FE thể hiện đúng chế độ. QR do Payment tạo từ tài khoản, amount và mã của attempt hiện tại; chỉ trả instruction khi còn được phép thanh toán. Xem [hướng dẫn](../web/docs/SANDBOX_PAYMENT.md).

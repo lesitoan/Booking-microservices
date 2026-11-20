@@ -1,5 +1,6 @@
 "use client";
-import Image from "next/image";
+import { PaymentQr } from "./payment-qr";
+import { PaymentEnvironmentNotice } from "./payment-environment-notice";
 import { useMemo, useReducer } from "react";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -56,22 +57,14 @@ export function PaymentPanel({ id }: { id: string }) {
   return (
     <Card className="space-y-5">
       <h2 className="text-lg font-semibold">Thanh toán chuyển khoản</h2>
+      <PaymentEnvironmentNotice environment={value.environment} />
       {open && instruction ? (
         <>
           <p className="text-sm text-muted">
             Chuyển đúng số tiền và nội dung bên dưới. Chỉ xác nhận đặt phòng khi
             máy chủ hoàn tất xử lý.
           </p>
-          {instruction.qrUrl && /^https:\/\//.test(instruction.qrUrl) && (
-            <Image
-              src={instruction.qrUrl}
-              alt="Mã QR chuyển khoản của yêu cầu này"
-              width={240}
-              height={240}
-              className="mx-auto rounded-xl"
-              unoptimized
-            />
-          )}
+          <PaymentQr key={instruction.qrUrl} url={instruction.qrUrl} />
           <dl className="space-y-3 text-sm">
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-muted">Ngân hàng</dt>
@@ -120,8 +113,8 @@ export function PaymentPanel({ id }: { id: string }) {
           : ""}
       </Button>
       <p className="text-xs text-muted">
-        Kiểm tra không tự xác nhận đã trả tiền; kết quả do hệ thống đối soát
-        quyết định.
+        Sau khi mô phỏng chuyển khoản, bấm kiểm tra để cập nhật kết quả. Đặt
+        phòng được xác nhận khi hệ thống đã đối soát thành công.
       </p>
     </Card>
   );

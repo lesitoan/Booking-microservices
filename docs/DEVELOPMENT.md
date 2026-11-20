@@ -14,6 +14,12 @@ docker compose --env-file config/test/.env up -d --build --wait
 
 API ở `http://localhost:18080/api/v1`, readiness ở `http://localhost:18080/health/ready`. Profile test dùng PostgreSQL/RabbitMQ local và payment adapter giả lập. Named volumes giữ dữ liệu qua `docker compose down`; không dùng `down -v` nếu muốn giữ dữ liệu.
 
+## Chạy web với SePay Sandbox
+
+Dùng lại bộ dev đã cấu hình SePay: `node infra/docker/start-sandbox.mjs --https`, sau đó `npm run dev` trong `apps/web`. Giữ terminal đầu mở để callback HTTPS hoạt động. Web ở 3001, Gateway ở 18080. Script dừng bộ test nội bộ nhưng giữ nguyên dữ liệu/volume. Bộ `config/test` ở hướng dẫn trên phục vụ test tự động, không có QR SePay.
+
+Xem [hướng dẫn mô phỏng chuyển khoản và vận hành webhook](../apps/web/docs/SANDBOX_PAYMENT.md). Token và khóa chỉ nằm ở Payment; không dán vào chat hay đưa lên FE.
+
 ## Build và phát hành riêng
 
 ```sh

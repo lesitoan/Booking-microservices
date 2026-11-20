@@ -7,7 +7,7 @@ Trọng tâm kỹ thuật là **không cấp trùng phòng theo khoảng ngày**
 ## Trạng thái repository
 
 - **Backend:** Gateway và bốn service nghiệp vụ có thể chạy cùng PostgreSQL và RabbitMQ bằng Compose. Mỗi service có dependency, lockfile, Dockerfile, module và migration riêng; chỉ một Compose ghép hệ thống. Hệ thống đã thử thanh toán và hoàn tiền qua SePay Test Mode. Cách chạy và kết quả kiểm thử nằm trong [hướng dẫn phát triển](docs/DEVELOPMENT.md) và [báo cáo API](docs/API_ACCEPTANCE_REPORT.md).
-- **Giao diện:** `apps/web` chứa khung React cho phần triển khai giao diện.
+- **Giao diện:** `apps/web` dùng Next.js + Redux Toolkit, đã có mốc Customer và thanh toán SePay Sandbox nối webhook; Admin còn ở mốc tiếp theo. Chạy backend bằng `node infra/docker/start-sandbox.mjs --https`, FE bằng `npm run dev` trong `apps/web`. Xem [hướng dẫn sandbox](apps/web/docs/SANDBOX_PAYMENT.md).
 - **Công cụ thử SePay:** `tools/sepay-spike` chứa spike độc lập và cấu hình cục bộ được Git bỏ qua.
 
 ## Luồng đặt phòng

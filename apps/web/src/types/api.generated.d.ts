@@ -941,6 +941,11 @@ export interface components {
             correlationId: string;
         };
         payment_Payment: {
+            /**
+             * @description Provider environment; sandbox and test never represent Live payments.
+             * @enum {string}
+             */
+            environment: "disabled" | "test" | "sandbox";
             /** Format: uuid */
             attemptId: string;
             /** Format: uuid */
