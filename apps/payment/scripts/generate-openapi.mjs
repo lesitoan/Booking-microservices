@@ -28,6 +28,7 @@ const schemas = {
         error: object({ code: text, message: text, details: array({}) }), correlationId: id,
     }),
     Payment: object({
+        environment: { type: 'string', enum: ['disabled', 'test', 'sandbox'], description: 'Provider environment; sandbox and test never represent Live payments.' },
         attemptId: id, bookingId: id, state: text, amount: moneyString, currency: { const: 'VND' }, deadline: dateTime,
         instructionsClosed: bool, updatedAt: dateTime, financialSummary: financial, instruction: nullable(object({
             paymentCode: { type: 'string', pattern: '^BK[0-9]{8}$' }, amount: moneyString, currency: { const: 'VND' },

@@ -34,6 +34,7 @@ export class PaymentReader {
           ['AWAITING_TRANSFER', 'REVIEW_REQUIRED'].includes(attempt.state) &&
           attempt.deadline.getTime() > Date.now();
         return {
+          environment: provider.mode,
           attemptId: id,
           bookingId: intent.bookingId,
           state: attempt.state,
