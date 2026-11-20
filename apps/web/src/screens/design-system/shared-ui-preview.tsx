@@ -47,7 +47,9 @@ export function SharedUiPreview() {
       </Link>
       <header className="grid items-start gap-4 sm:flex sm:justify-between">
         <div>
-          <p className="mb-2 text-sm text-primary">An Nhiên · Design system</p>
+          <p className="mb-2 text-sm text-primary">
+            Làng Lá HomeStay · Design system
+          </p>
           <h1 className="text-xl font-semibold">
             Một bộ UI cho toàn bộ ứng dụng
           </h1>

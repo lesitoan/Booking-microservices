@@ -3,15 +3,15 @@
   --background: #f4f4f6;
   --surface: #ffffff;
   --foreground: #2c2c2c;
-  --muted: #707070;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --muted: #6b6b6b;
+  --primary: rgb(0, 59, 149);
+  --primary-hover: #002d73;
   --primary-foreground: #ffffff;
-  --primary-light: #eff6ff;
+  --primary-light: #edf4ff;
   --border: #f7f7f8;
   --border-strong: #eaeaea;
   --border-focus: var(--primary);
-  --ring-focus: #2563eb1a;
+  --ring-focus: #003b951a;
   --secondary: #e7e8ec;
   --item-hover: #f4f4f6;
   --success: #15803d;
@@ -22,9 +22,13 @@
   --danger-bg: #fff1f2;
   --error: #dc2626;
   --radius: 12px;
+  --footer: #101722;
+  --footer-muted: #b8c1ce;
   --app-font: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 @theme inline {
+  --color-footer: var(--footer);
+  --color-footer-muted: var(--footer-muted);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);

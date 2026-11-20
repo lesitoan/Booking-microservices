@@ -12,6 +12,8 @@ export const buttonVariants = cva(
         outline: "border border-border-strong bg-surface hover:bg-background",
         secondary: "bg-secondary hover:bg-border-strong",
         ghost: "hover:bg-background",
+        image:
+          "rounded-full border border-white/50 bg-black/15 text-white hover:bg-black/35",
         danger: "bg-danger-bg text-danger hover:bg-danger/15",
       },
       size: {

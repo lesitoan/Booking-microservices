@@ -30,6 +30,24 @@ export const catalogApi = baseApi.injectEndpoints({
       query: (params) => ({ url: "/rooms", params }),
       providesTags: ["Rooms"],
     }),
+    roomFeed: build.infiniteQuery<
+      { data: { rooms: Room[]; availabilityCheckedAt?: string }; meta: Meta },
+      Omit<Search, "page" | "pageSize">,
+      number
+    >({
+      infiniteQueryOptions: {
+        initialPageParam: 1,
+        getNextPageParam: (lastPage) =>
+          lastPage.meta.page * lastPage.meta.pageSize < lastPage.meta.total
+            ? lastPage.meta.page + 1
+            : undefined,
+      },
+      query: ({ queryArg, pageParam }) => ({
+        url: "/rooms",
+        params: { ...queryArg, page: pageParam, pageSize: 4 },
+      }),
+      providesTags: ["Rooms"],
+    }),
     room: build.query<Room, string>({
       query: (id) => "/rooms/" + id,
       transformResponse: (response: { data: Room }) => response.data,
@@ -47,6 +65,7 @@ export const catalogApi = baseApi.injectEndpoints({
 export const {
   usePropertyQuery,
   useRoomsQuery,
+  useRoomFeedInfiniteQuery,
   useRoomQuery,
   useQuoteMutation,
 } = catalogApi;

@@ -46,3 +46,16 @@ textarea:focus-visible {
     animation-duration: 0s !important;
   }
 }
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+footer :focus-visible {
+  outline-color: white;
+}

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { CatalogScreen } from "@/screens/catalog/catalog-screen";
+import { HomeScreen } from "@/screens/home/home-screen";
 import { Loading } from "@/components/feedback/query-state";
 export default function Page() {
   return (
     <Suspense fallback={<Loading />}>
-      <CatalogScreen />
+      <HomeScreen />
     </Suspense>
   );
 }

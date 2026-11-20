@@ -1,4 +1,6 @@
 const messages: Record<string, string> = {
+  PROPERTY_UNAVAILABLE:
+    "Lịch phòng tạm thời chưa sẵn sàng. Vui lòng tải lại sau.",
   INVALID_STAY:
     "Ngày nhận từ hôm nay đến 365 ngày tới; mỗi kỳ lưu trú từ 1 đến 30 đêm.",
   VALIDATION_ERROR:
