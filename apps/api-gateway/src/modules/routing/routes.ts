@@ -6,6 +6,7 @@ const routes: [string, string, Service][] = [
   ['POST', '/auth/(register|login|refresh|logout)', 'identity'],
   ['GET', '/auth/(me|\\.well-known/jwks\\.json)', 'identity'],
   ['GET', '/(property|rooms|rooms/' + id + ')', 'inventory'],
+  ['GET', '/availability-calendar', 'inventory'],
   ['POST', '/quotes', 'inventory'],
   ['GET|PATCH', '/admin/property', 'inventory'],
   ['GET|POST', '/admin/rooms', 'inventory'],

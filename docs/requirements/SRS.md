@@ -112,7 +112,8 @@ Một tài khoản có một role trong MVP: Customer hoặc Admin. Admin đư�
 | Xem/hủy booking | Không | Của mình | Xem để hỗ trợ; không hủy thay trong P0 |
 | Xem QR/payment | Không | Booking của mình | Có để điều tra |
 | Sửa hồ sơ cơ sở/phòng/giá | Không | Không | Có theo validation và version guard |
-| Xem lịch phòng | Không | Không | Toàn bộ phòng của cơ sở, dữ liệu cần thiết |
+| Xem trạng thái trống/giữ/đã đặt theo ngày (lịch công khai) | Có, không có thông tin khách/booking | Có, không có thông tin khách/booking | Có |
+| Xem chi tiết reservation trên lịch quản trị | Không | Không | Toàn bộ phòng của cơ sở, dữ liệu cần thiết |
 | Xem Saga/refund/reconcile | Không | Chỉ trạng thái booking của mình | Có theo endpoint và audit |
 | Gọi webhook | Không | Không | Không dùng quyền Admin để giả provider |
 

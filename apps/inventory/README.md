@@ -34,3 +34,7 @@ Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migrati
 ## OpenAPI
 
 `npm run build` rồi `npm run openapi` tạo `docs/openapi.json` bằng schema/DTO từ build của chính service. Generator ở `scripts/generate-openapi.mjs`; không cần contracts hoặc dependency ở root. Spec gồm HTTP public, internal và health của service này.
+
+## Lịch phòng công khai
+
+Module `Availability` cung cấp `GET /api/v1/availability-calendar?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&page=1&pageSize=12`. Khoảng nửa mở, tối đa 42 đêm và 20 phòng/trang. Một snapshot đọc REPEATABLE READ chỉ từ DB Inventory trả AVAILABLE/HELD/BOOKED; bỏ hold hết hạn và reservation đã giải phóng. Không trả booking/reservation ID, tên khách hay dữ liệu thanh toán. Gateway chỉ route; lịch quản trị chi tiết vẫn yêu cầu Admin.
