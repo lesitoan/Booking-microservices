@@ -1,32 +1,87 @@
 # Thanh toán thử nghiệm trên web
 
-## Chạy lại đúng môi trường
+## Cài mới trước khi dùng sandbox
 
-Từ root dự án:
+Không có token, tài khoản, CLI hoặc env sandbox sẵn trong clone. [SETUP](../../../docs/SETUP.md) chạy backend/web local cơ bản không cần SePay; các bước sau chỉ cần khi muốn QR và giao dịch Test mode. Backend hiện chỉ tích hợp sandbox, chưa có chế độ Live.
 
-```powershell
-node infra/docker/start-sandbox.mjs --https
+### Hạ tầng và env dev
+
+Từ root:
+
+```sh
+node infra/docker/prepare-env.mjs test
+node infra/docker/prepare-env.mjs dev
 ```
 
-Lệnh kiểm tra Payment dev là sandbox, đối chiếu tài khoản/webhook bằng SePay CLI, dừng bộ `config/test` và chạy `config/dev` ở Gateway `http://localhost:18080`. Không xóa volume hoặc dữ liệu của bộ test. Tham số `--https` mở proxy chỉ cho POST `/webhooks/sepay`, chạy cloudflared có sẵn và cập nhật đúng webhook sandbox sang URL HTTPS tạm với API Key/xác thực thanh toán. Giữ terminal này mở để webhook hoạt động. Dùng HTTPS vì CLI listen 0.1.9 trong phiên kiểm tra chuyển callback bị 401; không bỏ xác thực. Mỗi lần khởi động đều đọc danh sách hiện tại, không lưu cứng ID tài khoản/webhook.
+Tạo test env để startup có thể dừng đúng project test khi chuyển môi trường; không cần chạy stack test nếu chỉ demo sandbox. Generator dev tạo key/secret nhưng để trống DB/broker. Chuẩn bị PostgreSQL và RabbitMQ của môi trường dev (hoặc nhận thông tin truy cập được cấp), rồi điền từng `apps/<service>/.env.dev`:
 
-Muốn chỉ kiểm tra: dùng `--check --https`. Muốn chỉ chạy Docker: thêm `--backend-only`; khi đó phải mở đường nhận webhook riêng. `GATEWAY_PORT` mặc định 18080, có thể đổi trước khi chạy. Backend dùng các file `apps/<service>/.env.dev` độc lập. Không dùng `config/test/.env` để demo QR SePay: bộ đó sử dụng adapter giả lập nội bộ.
+- Identity/Inventory/Booking/Payment có **database và role riêng**, một `*_DATABASE_URL` cho API và migration. Role cần quyền DDL trong DB của nó. Không dùng một URL của Booking cho cả bốn service.
+- Inventory/Booking/Payment cần `*_BROKER_URL` với user/vhost/quyền topology tương ứng; Identity/Gateway không cần broker. Xem [RabbitMQ](../../../infra/rabbitmq/README.md).
+- `JWT_ISSUER` phải thống nhất; `BOOKING_SERVICE_SECRET` của Identity và Booking phải khớp (generator cài mới sinh cùng giá trị).
+- Identity và Gateway cần CORS origin `http://localhost:3001,http://127.0.0.1:3001`; giữ cả origin Gateway đã dùng.
+- Nếu DB/broker dùng TLS cần CA riêng, đặt `NODE_EXTRA_CA_CERTS` cho lệnh host và `REMOTE_CA_FILE` tại `config/dev/.env` để Compose mount. CA từ hạ tầng của bạn; không dùng CA/mật khẩu của máy demo.
 
-CLI đã có sẵn tại `tools/sepay-spike/node_modules/sepay-cli/bin/sepay.js` trên máy phát triển. Nếu dùng CLI cài ở nơi khác, đặt `SEPAY_CLI` thành đường dẫn executable. Script không tự cài CLI hoặc tạo token. Khi hết phiên, người dùng tự đăng nhập trong terminal:
+`config/dev/.env` chỉ cấu hình topology. Hạ tầng remote không được Compose tự tạo với profile dev. Thông tin ngân hàng/token ở bảng cấu hình bên dưới thuộc riêng Payment.
+
+### CLI và tài khoản Test mode
+
+Máy phát triển cũ có công cụ tại `tools/sepay-spike`, nhưng thư mục này bị ignore. Trên máy mới có thể cài riêng gói chính thức mà không thêm dependency vào backend/web:
 
 ```powershell
+npm install --prefix tools/sepay-spike --no-save sepay-cli
+node tools/sepay-spike/node_modules/sepay-cli/bin/sepay.js version
 $env:SEPAY_LANG='vi'
 node tools/sepay-spike/node_modules/sepay-cli/bin/sepay.js login
 ```
 
-Chạy FE trong terminal khác:
+Trên Bash dùng `SEPAY_LANG=vi node tools/sepay-spike/node_modules/sepay-cli/bin/sepay.js login`. Xem [cách cài CLI chính thức](https://developer.sepay.vn/vi/agents/cli/cai-dat). Nếu dùng binary cài ngoài, đặt `SEPAY_CLI` thành đường dẫn executable thật (`sepay.exe` trên Windows), không phải npm `.cmd`/PowerShell shim. Startup ưu tiên wrapper local ở đường dẫn trên nếu đã tồn tại.
 
-```powershell
+Người cấu hình đăng nhập `my.sepay.vn`, bật **Test mode**, chọn/tạo tài khoản thử, cấu hình mã **BK + 8 chữ số**, tạo API token sandbox, rồi điền các biến Payment bên dưới. `SEPAY_BANK_ACCOUNT_ID` là UUID tài khoản Test mode đang dùng (khác số tài khoản), cần cho runner tự chọn webhook. CLI chỉ hỗ trợ setup/forwarding; token để Payment gọi API vẫn cấu hình riêng.
+
+Cần đúng **một webhook active** của tài khoản này, xác thực **API Key**, bật **Dùng để xác thực thanh toán**, nhận **tiền vào** và nhận số tài khoản chính phù hợp. Có thể tạo webhook chỉ listen trong sandbox: chạy lệnh tương tác sau trong terminal cá nhân, chọn đúng tài khoản và nhập khóa trùng `SEPAY_WEBHOOK_KEY` khi được hỏi; không dán khóa lên chat:
+
+```sh
+node tools/sepay-spike/node_modules/sepay-cli/bin/sepay.js webhook create --env sandbox --listen-only --event-type in --auth-type apikey --verify-payment
+```
+
+Xem `webhook create --help` nếu phiên bản cài đặt khác. Nếu đã có webhook đúng tài khoản, dùng lại thay vì tạo thêm. Không dùng webhook không xác thực cho luồng xác nhận booking.
+
+Build các image trước khi dùng startup, vì script có bước kiểm tra Payment bằng container **trước** khi chạy `up`:
+
+```sh
+docker compose --env-file config/dev/.env build
+```
+
+## Chạy lại khi đã cấu hình
+
+Ưu tiên đường CLI forward không cần tunnel theo [tài liệu nhận webhook local](https://developer.sepay.vn/vi/agents/cli/webhook-listen). Với webhook listen-only hợp lệ:
+
+```sh
+node infra/docker/start-sandbox.mjs --check
+node infra/docker/start-sandbox.mjs
+```
+
+Script kiểm tra Payment phải là sandbox, đối chiếu tài khoản/webhook bằng CLI, dừng project `config/test` và chạy project `config/dev` ở Gateway `http://localhost:18080`. Không xóa volume/dữ liệu test. Giữ terminal mở. Script hiện không build image hoặc tự chuẩn bị env.
+
+Nếu CLI không forward được (phiên kiểm tra ngày 20/11 dùng CLI 0.1.9 gặp 401), runner HTTPS là phương án đã kiểm chứng trên máy demo. Cần cài [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) trên máy của bạn, có trong PATH hoặc đặt `CLOUDFLARED` bằng đường dẫn binary:
+
+```sh
+node infra/docker/start-sandbox.mjs --check --https
+node infra/docker/start-sandbox.mjs --https
+```
+
+Runner HTTPS mở proxy local cổng 3334 (đổi bằng `SANDBOX_PROXY_PORT`), chỉ cho POST `/webhooks/sepay`, và cập nhật **URL/khóa của webhook sandbox đang có** sang địa chỉ HTTPS tạm. Nó không tạo tài khoản/webhook, không đổi webhook Live, không bỏ xác thực. `--check --https` chỉ đối chiếu cấu hình, chưa thử mở tunnel. Nếu CLI yêu cầu xác nhận khi cập nhật webhook, đọc thay đổi và thực hiện xác nhận trong terminal; không coi backend đã nhận callback khi runner chưa báo ready.
+
+Muốn chỉ chạy Docker: `node infra/docker/start-sandbox.mjs --backend-only`; phải mở đường callback riêng nếu muốn webhook. `GATEWAY_PORT` mặc định 18080; đổi bằng biến shell trước khi chạy và sửa URL FE tương ứng. Script không xóa volume nhưng **có dừng container của project test** để nhường cổng.
+
+Chạy FE trong terminal khác sau `npm ci` và tạo `.env.local` theo [SETUP](../../../docs/SETUP.md):
+
+```sh
 cd apps/web
 npm run dev
 ```
 
-Web ở `http://localhost:3001`; proxy `/api/v1` trỏ đến Gateway 18080. Identity/Gateway cho phép origin `http://localhost:3001` và `http://127.0.0.1:3001`. Cookie/tài khoản và booking của bộ test khác dữ liệu dev; nếu phiên cũ hết hiệu lực, đăng nhập lại hoặc đăng ký tài khoản Customer ở môi trường đang chạy.
+Web ở `http://localhost:3001`, proxy `/api/v1` đến Gateway 18080. Tài khoản/booking của test và dev là dữ liệu khác nhau. Không có tài khoản demo mặc định trong Git; đăng ký Customer ở đúng môi trường đang chạy. Nếu phiên cũ hết hiệu lực, đăng nhập lại.
 
 ## Cấu hình Payment
 
@@ -41,12 +96,12 @@ Các biến chỉ ở BE, không đưa lên `NEXT_PUBLIC_` hoặc commit secret:
 | `SEPAY_SANDBOX_API_TOKEN`            | Token API của Test mode cho đối soát/hoàn tiền                                       |
 | `SEPAY_WEBHOOK_KEY`                  | Khóa API Key khớp webhook; thiếu/sai khóa bị từ chối                                 |
 
-Các biến trên đã có trong cấu hình dev của máy này. Script không in hoặc yêu cầu dán token/khóa vào chat. Giữ nguyên database/broker/credential thuộc mỗi service. Chọn quy tắc mã `BK` + 8 chữ số; giữ các quy tắc cũ cần cho fixture. Webhook bật xác thực thanh toán, nhận tiền vào, tài khoản chính/VA phù hợp. Runner HTTPS cập nhật duy nhất URL/khóa của webhook đúng tài khoản trong Test mode; không đổi webhook Live. Không đăng ký localhost làm URL webhook công khai.
+Các biến phải được người cài điền vào apps/payment/.env.dev; cấu hình của máy demo không đi kèm Git. Script không in hoặc yêu cầu dán token/khóa vào chat. Giữ nguyên database/broker/credential thuộc mỗi service. Chọn quy tắc mã `BK` + 8 chữ số; giữ các quy tắc cũ cần cho fixture. Webhook bật xác thực thanh toán, nhận tiền vào, tài khoản chính/VA phù hợp. Runner HTTPS cập nhật duy nhất URL/khóa của webhook đúng tài khoản trong Test mode; không đổi webhook Live. Không đăng ký localhost làm URL webhook công khai.
 
 ## Thử thanh toán
 
 1. Đăng nhập Customer, lấy báo giá, giữ phòng rồi bấm **Bắt đầu thanh toán**.
-2. Web hiển thị nhãn **SePay Sandbox**, QR, số tiền và mã `BK…` do Payment trả về. Không chuyển tiền thật bằng ứng dụng ngân hàng.
+2. Web hiển thị nhãn **SePay Sandbox**, QR, số tiền và mã `BK…` do Payment trả về. Dùng Test mode để mô phỏng; không chuyển tiền thật bằng ứng dụng ngân hàng.
 3. Trên `my.sepay.vn`, bật **Test mode → Mô phỏng giao dịch**. Chọn đúng tài khoản mà web đang hiển thị, loại **Tiền vào**, nhập đúng số tiền và mã `BK…` còn hạn.
 4. Gửi mô phỏng. Proxy HTTPS chuyển webhook nguyên body/header về BE; Payment xác thực/deduplicate và Booking tiếp tục Saga. Web tự cập nhật, chỉ báo đã xác nhận khi Booking trả `CONFIRMED`.
 5. Nút **Kiểm tra thanh toán** yêu cầu đối soát, không tự đổi trạng thái đã trả tiền. Có cooldown 30 giây; thiếu callback có thể được bù bằng đối soát API.

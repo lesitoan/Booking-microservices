@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Quyết định của thiết kế 0.3, dựa trên spike ngày 18/11/2026. Chưa có integration đầy đủ Booking/Saga.
+Đã tích hợp Payment/Booking/Inventory qua Saga; QR sandbox và callback trên web được kiểm chứng ngày 20/11. Xem [báo cáo API](../API_ACCEPTANCE_REPORT.md) và [kết quả sandbox FE](../../apps/web/docs/SANDBOX_PAYMENT.md). Live vẫn ngoài P0.
 
 ## Bối cảnh
 
@@ -20,4 +20,4 @@ Provider tăng tính thực tế nhưng có quota/độ trễ/điều kiện tà
 
 ## Kiểm chứng
 
-Báo cáo spike (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git); AT-12/13/26–39/50/60 cho ứng dụng sau triển khai. Cấu trúc mã sandbox hiện tại ở spike là BK + 4 chữ số; mã dự kiến BK + 8 chữ số của ứng dụng phải được cấu hình/test riêng, không được coi cấu hình spike là cấu hình nhận diện của ứng dụng.
+Báo cáo spike (`tools/sepay-spike/RESULTS.md`, tài liệu local, không đi kèm Git); AT-12/13/26–39/50/60 cho ứng dụng sau triển khai. Cấu trúc mã sandbox hiện tại ở spike là BK + 4 chữ số; mã BK + 8 chữ số của ứng dụng đã được cấu hình và kiểm chứng sandbox, nhưng người cài mới vẫn phải cấu hình quy tắc nhận diện riêng cho tài khoản Test mode của mình.

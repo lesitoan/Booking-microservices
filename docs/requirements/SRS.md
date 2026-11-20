@@ -70,7 +70,7 @@ SRC-01–05 mô tả bài toán giao dịch phân tán và booking; SRC-06 đố
 | Bù trừ | Decline giả lập có kiểm soát → nhả phòng; tiền đến muộn/không thể confirm → hoàn tiền |
 | Độ tin cậy | Saga lưu bền trong Booking, Outbox/Inbox, idempotency, retry hữu hạn, DLQ và phục hồi |
 | Quan sát | Log có correlation ID, trạng thái Saga, lịch sử bước, lỗi gần nhất; Ops recovery có guard |
-| Giao diện | Customer và Admin trong một React SPA; không yêu cầu giao diện thương mại hoàn chỉnh |
+| Giao diện | Web Next.js App Router + React, Redux Toolkit; Customer đã triển khai, giao diện Admin là phạm vi kế hoạch (API Admin đã có) |
 | Bàn giao | Khởi động local bằng Compose sau triển khai; migration/seed; test và hồ sơ kiến trúc |
 
 ### 2.2. P1 — mở rộng, không thuộc nghiệm thu P0
@@ -95,7 +95,7 @@ Inventory có đúng một `property_profile` được seed để lưu tên, đ�
 
 | Tác nhân | Khả năng |
 | --- | --- |
-| Guest | Xem danh mục, tìm phòng, đăng ký/đăng nhập |
+| Guest | Xem danh mục, tìm phòng, lịch trạng thái công khai không PII, đăng ký/đăng nhập |
 | Customer | Tạo quote/booking cho mình; xem QR, trạng thái; hủy khi được phép; xem kết quả hoàn |
 | Admin / Ops | Quản lý hồ sơ cơ sở, phòng, giá và lịch; xem Saga/receipt/refund/lỗi; yêu cầu reconcile/retry bước hợp lệ; không sửa trạng thái tài chính bằng tay |
 | SePay | Gửi webhook có xác thực, cung cấp API giao dịch và refund sandbox |

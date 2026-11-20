@@ -36,12 +36,14 @@ Actor: Guest hoặc user đã đăng nhập. Liên quan FR-IV-01–02, BR-01–1
 1. Xem thông tin cơ sở và chọn checkIn, checkOut, guestCount, page; không chọn thành phố/cơ sở.
 2. Inventory validate cặp ngày, ngày địa phương, số đêm và sức chứa.
 3. Truy vấn room active của cơ sở đang nhận đặt mới, không có reservation CONFIRMED hoặc HELD chưa hết hạn giao stay.
-4. Trả danh sách ổn định, giá tham khảo cho khoảng ngày, availabilityCheckedAt và thông báo chưa giữ chỗ.
+4. Trả danh sách ổn định, basePrice tham khảo mỗi đêm và availabilityCheckedAt khi lọc ngày; tổng giá chính xác thuộc quote, danh sách chưa giữ chỗ.
 5. Người dùng mở room detail; kết quả này không cấp quyền chiếm phòng.
 
 Nhánh lỗi: chỉ có một ngày → 422 INVALID_STAY; ngày đã qua/0 đêm/>30 đêm → 422; không có kết quả → 200 danh sách rỗng; DB lỗi → 503 và UI cho thử lại. Hai phòng khác nhau không chặn nhau dù cùng ngày.
 
 Hậu điều kiện: không tạo reservation/payment; kết quả có thể cũ ngay sau response. Khách thua tranh chấp ở bước hold phải nhận lý do nghiệp vụ dễ hiểu.
+
+Guest/user cũng có thể mở lịch tuần/tháng công khai: GET /availability-calendar cho khoảng tối đa 42 đêm, phân trang tối đa 20 phòng. Inventory trả AVAILABLE/HELD/BOOKED từ snapshot DB riêng, không có PII hoặc mã booking/reservation. Ô còn trống dẫn đến chi tiết phòng và một kỳ lưu trú để lấy quote; không tự tạo hold. Lịch hết hạn giữ được loại khỏi trạng thái bận; lịch quản trị chi tiết vẫn yêu cầu Admin.
 
 ## UC-03 — Admin quản lý cơ sở, phòng và giá
 

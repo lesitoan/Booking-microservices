@@ -6,7 +6,7 @@
 - Next.js độc lập với package-lock/env/snapshot OpenAPI riêng; TypeScript strict, Redux Toolkit và RTK Query.
 - Store riêng theo Provider; token memory, refresh cookie HttpOnly/mutex; xóa cache khi hết phiên/đổi tài khoản/đăng xuất.
 - Bộ UI dùng chung và token xanh dương: Button, Input/Textarea, Badge, Card, Select, DateRangePicker, Dialog, Pagination, TextField, loading/empty/error. Trang /design-system xem component thật.
-- Bố cục A được triển khai theo lựa chọn “4 item nằm ngang”: 4 cột desktop, 2 tablet, 1 mobile. Dev hiện có 10 phòng; 8 phòng mới dùng 8 URL ảnh do người dùng cung cấp. Hai phòng cũ chưa có ảnh vẫn dùng placeholder.
+- Bố cục A được triển khai theo lựa chọn “4 item nằm ngang”: 4 cột desktop, 2 tablet, 1 mobile. DB dev của máy demo hiện có 10 phòng (checkout mới vẫn chỉ có 2 phòng seed); 8 phòng mới dùng 8 URL ảnh do người dùng cung cấp. Hai phòng cũ chưa có ảnh vẫn dùng placeholder.
 - Customer: tìm phòng theo URL ngày/số khách; chi tiết; đăng ký/đăng nhập/đăng xuất và session gate; báo giá từng đêm, hạn báo giá; tạo booking với Idempotency-Key; lịch sử/lọc/phân trang; chi tiết và polling trạng thái; hủy có xác nhận.
 - Payment UI: bắt đầu thanh toán theo allowedActions; QR/thông tin từ Payment API; đóng hướng dẫn khi hết hạn; nút kiểm tra có cooldown 30 giây; hiển thị đối soát/hoàn tiền do API cung cấp. Chỉ backend xác nhận trạng thái.
 

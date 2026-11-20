@@ -1,6 +1,6 @@
 # Kiểm thử xuyên service
 
-[Hướng dẫn chạy](../docs/DEVELOPMENT.md) mô tả các bộ kiểm thử. [Báo cáo API](../docs/API_ACCEPTANCE_REPORT.md) đối chiếu kết quả với kịch bản nghiệm thu.
+[Cài mới local](../docs/SETUP.md) tạo config/test trước. [Hướng dẫn chạy](../docs/DEVELOPMENT.md) mô tả các bộ kiểm thử. [Báo cáo API](../docs/API_ACCEPTANCE_REPORT.md) đối chiếu kết quả với kịch bản nghiệm thu.
 
 - `contracts`: HTTP/messages, producer/consumer compatibility, versioning.
 - `integration`: DB/broker và workflow xuyên service thật.
@@ -10,3 +10,5 @@
 - `load`: workload tái lập, raw results, không chạy load vào SePay.
 
 Domain unit tests đặt trong app. Mock không thay chứng minh PostgreSQL exclusion/locking hoặc RabbitMQ durability. Ghi nguồn/provider thật hay test adapter trong evidence; dùng dữ liệu/DB test riêng.
+
+Root npm run install:services/build/test chỉ xử lý năm backend, không cài hoặc kiểm thử FE. Integration cần dependency jose ở root (`npm install --package-lock=false`) và stack test riêng. Các bài có thể thay đổi dữ liệu, restart container hoặc scale; không chạy trên dev/sandbox dùng để demo. Kết quả báo cáo theo ngày không tự được chạy lại khi clone.

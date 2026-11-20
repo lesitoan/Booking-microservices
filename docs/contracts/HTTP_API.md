@@ -60,7 +60,12 @@ Internal Identity: POST `/internal/v1/identity/service-tokens`, client credentia
 | GET `/property` | Public | Hồ sơ cơ sở duy nhất: tên, địa chỉ, thành phố, mô tả, ảnh, timezone, acceptingBookings; không pagination |
 | GET `/rooms` | Public | checkIn/checkOut, guestCount, page/pageSize → rooms của cơ sở và availabilityCheckedAt nếu lọc ngày; không city/propertyId |
 | GET `/rooms/{roomId}` | Public | Room active, capacity, basePrice, amenities/images; thuộc cơ sở duy nhất |
+| GET `/availability-calendar` | Public | fromDate/toDate, page/pageSize → snapshot trạng thái theo đêm, tối đa 42 đêm và 20 phòng/trang; không có PII |
 | POST `/quotes` | Customer | roomId, checkIn, checkOut, guestCount → 201 quote snapshot; không xử lý Idempotency-Key |
+
+### Lịch công khai
+
+Khoảng nửa mở [fromDate,toDate), ngày trả phòng không chiếm thêm đêm. Response data gồm fromDate/toDate, timezone, today, observedAt, acceptingBookings và rooms. Mỗi room chỉ có roomId/code/capacity và days[{date,status}], với status AVAILABLE, HELD hoặc BOOKED. meta gồm page/pageSize/total/correlationId. Chỉ phòng active; hold đã hết hạn và reservation đã nhả không tính bận. Đây là snapshot tham khảo, không phải hold hoặc bảo đảm availability. Không trả bookingId, reservationId, tên khách hay số tiền; đọc riêng database Inventory, không gọi DB Booking. Lịch Admin bên dưới vẫn giữ quyền Admin và reference theo contract.
 
 Quote response tối thiểu:
 

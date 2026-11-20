@@ -1,6 +1,6 @@
 # Quyết định kiến trúc
 
-Các ADR sau ghi quyết định của thiết kế 0.3 và đánh đổi tương ứng. Quyết định thiết kế không đồng nghĩa đã có mã hoặc đã vượt qua nghiệm thu.
+Các ADR ghi quyết định và đánh đổi, đã bổ sung trạng thái triển khai theo mã hiện hành ngày 20/11/2026. Quyết định thiết kế không đồng nghĩa đã có mã hoặc đã vượt qua nghiệm thu.
 
 | ADR | Quyết định |
 | --- | --- |

@@ -4,6 +4,7 @@ Checklist này theo dõi phần backend P0 của hệ thống đặt phòng theo
 
 Checklist ghi tiến độ triển khai và kiểm thử của từng hạng mục. Ô được đánh dấu sau khi có mã và kết quả kiểm thử tương ứng. Mã `AT-*` dẫn tới kịch bản nghiệm thu hiện có. Thứ tự các mốc phản ánh phụ thuộc kỹ thuật.
 
+- [Cài đặt từ checkout mới](SETUP.md) và [phát triển/vận hành](DEVELOPMENT.md)
 - [Yêu cầu nghiệp vụ và chất lượng](requirements/SRS.md)
 - [Hợp đồng HTTP v1](contracts/HTTP_API.md) và [hợp đồng RabbitMQ v1](contracts/MESSAGES.md)
 - [Kiến trúc](architecture/ARCHITECTURE.md) và [tiêu chí nghiệm thu](requirements/ACCEPTANCE.md)

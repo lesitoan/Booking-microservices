@@ -1,14 +1,17 @@
 # Bản đồ tài liệu dự án
 
-Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách sạn/homestay duy nhất. Hai role đăng nhập là Customer và Admin. Kiến trúc gồm API Gateway riêng, bốn service nghiệp vụ, React, PostgreSQL và RabbitMQ; thanh toán dùng SePay sandbox.
+Bộ tài liệu mô tả hệ thống đặt phòng theo đêm cho một khách sạn/homestay duy nhất. Hai role đăng nhập là Customer và Admin. Kiến trúc gồm API Gateway riêng, bốn service nghiệp vụ, Next.js/React, PostgreSQL và RabbitMQ; thanh toán dùng SePay sandbox.
 
-**Phiên bản thiết kế 0.3.** [Hướng dẫn chạy API](DEVELOPMENT.md) mô tả cấu hình dev và test. [Báo cáo nghiệm thu](API_ACCEPTANCE_REPORT.md) ghi ca đã chạy và số đo.
+**Đối chiếu mã ngày 20/11/2026.** [Cài đặt từ checkout mới](SETUP.md) là điểm bắt đầu cho người nhận source. [Hướng dẫn chạy API](DEVELOPMENT.md) mô tả cấu hình dev và test. [Báo cáo nghiệm thu](API_ACCEPTANCE_REPORT.md) ghi ca đã chạy và số đo.
 
 ## Thứ tự đọc
 
 | Tài liệu | Câu hỏi được trả lời |
 | --- | --- |
 | [README dự án](../README.md) | Sản phẩm giải quyết vấn đề gì, hiện có gì trong repository? |
+| [Cài đặt và chạy](SETUP.md) | Cần gì, sinh env thế nào, chạy backend/web, tạo tài khoản và dữ liệu seed? |
+| [Development](DEVELOPMENT.md) | Build/migrate/scale/test và chạy từng service độc lập? |
+| [Web hiện tại](../apps/web/docs/IMPLEMENTATION_STATUS.md) | Những màn nào đã làm, Admin UI còn thiếu gì? |
 | [SRS](requirements/SRS.md) | Hệ thống phải làm gì và theo quy tắc nào? |
 | [Use cases](requirements/USE_CASES.md) | Từng tác nhân/hệ thống thực hiện các luồng chính và lỗi ra sao? |
 | [Kiến trúc](architecture/ARCHITECTURE.md) | Các service, dữ liệu và transaction phối hợp thế nào? |

@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Quyết định của thiết kế 0.3; chưa triển khai state machine/RabbitMQ adapter ứng dụng.
+Đã triển khai Saga, inbox/outbox và RabbitMQ adapter; kết quả integration/recovery theo [báo cáo API](../API_ACCEPTANCE_REPORT.md).
 
 ## Bối cảnh
 

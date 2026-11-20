@@ -1,12 +1,12 @@
-# Kiến trúc đề xuất và cấu trúc dự án
+# Kiến trúc và cấu trúc dự án
 
-**Đặc tả thiết kế 0.4.** Cấu trúc backend và cách chạy hiện hành được đối chiếu trong [hướng dẫn phát triển](../DEVELOPMENT.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md). Các bảng dữ liệu dưới đây là mô hình logic, không thay thế migration thuộc từng service. [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Các diagram mô tả kiến trúc mục tiêu, không phải hệ thống đang chạy.
+**Đặc tả thiết kế 0.4.** Cấu trúc backend và cách chạy hiện hành được đối chiếu trong [hướng dẫn phát triển](../DEVELOPMENT.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md). Các bảng dữ liệu dưới đây là mô hình logic, không thay thế migration thuộc từng service. [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Các phần service/ORM/deployment đã được triển khai; giao diện Admin vẫn là phạm vi mục tiêu, chưa có mã UI. Xem tiến độ FE và báo cáo theo ngày để phân biệt thiết kế với bằng chứng kiểm chứng.
 
 ## 1. Kiến trúc tổng thể và quyết định chính
 
 | Nội dung | Thiết kế |
 | --- | --- |
-| Ứng dụng | 5 NestJS backend: api-gateway, identity, inventory, booking, payment; 1 React SPA |
+| Ứng dụng | 5 NestJS backend: api-gateway, identity, inventory, booking, payment; 1 web Next.js App Router + React/Redux Toolkit |
 | Phân tách | 4 bounded context nghiệp vụ; Gateway là thành phần kỹ thuật có tiến trình riêng |
 | Dữ liệu | PostgreSQL, 4 DB/roles riêng trên một server local; không DB của Gateway |
 | Saga | Orchestrator trong Booking, state/steps/outbox lưu bền |
@@ -37,10 +37,11 @@ Ngân hàng/SePay là hệ thống ngoài; Customer thực hiện hành động 
 
 ```mermaid
 flowchart TB
-    U[Customer / Admin] --> WEB[React SPA]
-    SP[SePay sandbox] -->|Webhook| GW
+    U[Customer / Admin] --> WEB[Next.js Web]
+    SP[SePay sandbox] -->|Webhook| EDGE
     subgraph SYS[Nền tảng booking]
-      WEB --> GW[NestJS API Gateway]
+      WEB -->|Proxy /api/v1| EDGE[Nginx edge]
+      EDGE --> GW[NestJS API Gateway]
       GW --> AU[NestJS Identity]
       GW --> IV[NestJS Inventory / Catalog]
       GW --> BK[NestJS Booking + Saga]
@@ -60,13 +61,13 @@ flowchart TB
 
 Đường REST giữa service dùng service identity. Public request có JWT Customer/Admin đi tới service sở hữu và được verify tại đó. RabbitMQ không phải DB nghiệp vụ và không thay Saga history. Admin quản lý toàn bộ phòng của cơ sở duy nhất; Customer vẫn phải được kiểm tra quyền sở hữu booking/payment của mình.
 
-Frontend dùng Vite dev server khi phát triển; bản demo build tĩnh được phục vụ bằng Node static server thuộc apps/web. API Gateway NestJS định tuyến public API và webhook. Khi public demo, Gateway nhận HTTPS bằng cấu hình TLS; local dev có thể dùng HTTP. Static server không phải một backend nghiệp vụ bổ sung.
+Frontend tại apps/web dùng Next.js App Router, Redux Toolkit/RTK Query; next dev cổng 3001, production chạy next build + next start. Next rewrites /api/v1 đến API_GATEWAY_URL (mặc định 18080). Web chưa có Dockerfile và chưa nằm trong Compose. Nginx edge bind loopback, phân phối qua Docker DNS tới Gateway và các service. Gateway NestJS xử lý allowlist/policy, không tự terminate HTTPS; khi public cần ingress/reverse proxy TLS riêng. Runner HTTPS sandbox chỉ expose webhook, không public toàn bộ web/API.
 
 ## 4. Gateway NestJS riêng
 
 Gateway là `apps/api-gateway`, không chứa repository/domain entities hoặc service-to-service workflow. Chỉ các route allowlist trong [HTTP_API](../contracts/HTTP_API.md) được proxy.
 
-- `/api/v1/auth/*` → Identity; `/api/v1/property`, `/rooms`, `/quotes`, `/admin/property`, `/admin/rooms` và `/admin/rooms/*` → Inventory; chọn route cụ thể, không đưa mọi `/admin/*` sang một upstream.
+- `/api/v1/auth/*` → Identity; `/api/v1/property`, `/rooms`, `/availability-calendar`, `/quotes`, `/admin/property`, `/admin/rooms` và `/admin/rooms/*` → Inventory; chọn route cụ thể, không đưa mọi `/admin/*` sang một upstream.
 - `/api/v1/bookings/*` và `/api/v1/admin/sagas/*` → Booking.
 - `/api/v1/payments/*`, `/api/v1/admin/payments/*` → Payment.
 - `/webhooks/sepay` → Payment webhook, giữ raw bytes/auth header; không JWT guard Customer, không wrap response.
@@ -346,3 +347,9 @@ Backend có bootstrap, migration và Compose cho dev/test. [Hướng dẫn chạ
 | 12. Glossary | SRS 4 và định nghĩa IDs/command/result trong contracts |
 
 Bản đồ này tổ chức hồ sơ kiến trúc, không khẳng định hồ sơ cuối kỳ hoặc implementation đã hoàn thành.
+
+## Lịch công khai và frontend hiện tại
+
+Inventory Availability đọc snapshot REPEATABLE READ từ rooms/reservations của chính Inventory, chiếu AVAILABLE/HELD/BOOKED cho khoảng [fromDate,toDate), tối đa 42 đêm, 20 phòng/trang. Loại hold hết hạn, không trả booking/reservation ID hay PII; Gateway chỉ route. Calendar này khác calendar Admin có reference chi tiết. FE chọn tuần/tháng bằng URL, polling 30 giây; ô trống không bảo đảm phòng được giữ trước khi Saga cấp hold.
+
+Danh sách phòng dùng RTK Query infinite query pageSize=4, giữ các trang đã tải, nút Xem thêm khi còn dữ liệu. Customer đã có màn nghiệp vụ; Admin hiện thao tác qua API. Thương hiệu/ảnh FE không phải seed database: clone mới vẫn có hai phòng trong migration Inventory.

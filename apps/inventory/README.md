@@ -1,6 +1,8 @@
 # inventory
 
-Service NestJS độc lập. Modules: Catalog, Quotes, Reservations, Internal API, Database. Sở hữu `inventory_db`, dùng TypeORM.
+Service NestJS độc lập. Modules: Catalog, Quotes, Reservations, Availability, Internal API, Database. Sở hữu `inventory_db`, dùng TypeORM.
+
+Xem [cài đặt hệ thống từ đầu](../../docs/SETUP.md) để chạy cả backend/web; phần dưới dành cho service riêng với hạ tầng và env đã có.
 
 ## Chạy riêng
 
@@ -10,6 +12,7 @@ Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư m�
 npm ci
 npm run build
 npm test
+npm run migrate:dev
 npm run dev
 ```
 
@@ -21,11 +24,11 @@ Build image: `docker build -t booking-inventory:local .`. Image chỉ chứa dep
 - `src/domain`: quy tắc và kiểu nghiệp vụ của service (nếu có).
 - `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
 - `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
-- `test`: kiểm tra ranh giới source.
+- `test`: kiểm tra ranh giới source và các unit test thuộc service (nếu có).
 
 ## Database
 
-Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `INVENTORY_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox dùng cùng local transaction.
+Entity ở `src/modules/database/entities`; TypeORM tắt `synchronize`. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `INVENTORY_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox được ghi bằng local transaction trong service.
 
 ## Cấu hình độc lập
 

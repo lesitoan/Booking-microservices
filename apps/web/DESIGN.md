@@ -6,7 +6,7 @@ Người dùng chọn bố cục theo ảnh tham khảo và màu xanh rgb(0, 59,
 
 - Tên, giới thiệu và 8 URL ảnh: src/lib/constants/homestay.ts; dùng chung hero và thư viện. Ảnh thẻ phòng lấy từ dữ liệu riêng từng phòng của Inventory, không gán nhầm ảnh thay cho phòng chưa có ảnh.
 - Màu, font Inter và token: src/styles/tokens.css. Wordmark chữ serif nghiêng và biểu tượng lá dùng component SiteBrand chung.
-- Không tạo số điện thoại, email hoặc chi nhánh giả. Tên/giới thiệu cơ sở đã cập nhật Inventory; thành phố lấy từ Property API.
+- Không tạo số điện thoại, email hoặc chi nhánh giả. Tên/giới thiệu cơ sở đã cập nhật trên DB dev của máy demo, chưa phải seed cho checkout mới; thành phố lấy từ Property API.
 
 ## Bố cục
 

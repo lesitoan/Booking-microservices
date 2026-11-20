@@ -1,6 +1,6 @@
 # Kế hoạch triển khai frontend
 
-Ngày cập nhật: 20/11/2026. Trạng thái: người dùng đã duyệt và cho triển khai. Đã bootstrap FE, bộ UI chung và lớp dữ liệu; đã dựng mốc Customer theo bố cục A, 4 thẻ phòng/hàng trên desktop. Admin và Docker FE còn ở giai đoạn tiếp theo.
+Ngày cập nhật: 20/11/2026. Trạng thái: người dùng đã duyệt và cho triển khai. Đã bootstrap FE, bộ UI chung và lớp dữ liệu; đã dựng mốc Customer theo bố cục A, 4 thẻ phòng/hàng trên desktop. Admin và Docker FE còn ở giai đoạn tiếp theo. Trang chủ đã đổi theo mẫu Làng Lá HomeStay, màu rgb(0, 59, 149), tải thêm 4 phòng/lần và lịch tuần/tháng công khai. Đây là kế hoạch phạm vi; xem [tiến độ thực tế](IMPLEMENTATION_STATUS.md), [quy ước giao diện](../DESIGN.md) và [cài mới](../../../docs/SETUP.md) để chạy bản hiện tại.
 
 ## 1. Các quyết định đã chốt
 

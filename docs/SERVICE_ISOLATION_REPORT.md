@@ -1,5 +1,7 @@
 # Kiểm chứng service độc lập — 19/11/2026
 
+Báo cáo theo mốc lịch sử; các mục cập nhật phía sau thay thế cấu hình ở mốc trước, không phải tất cả cùng đang áp dụng. Hiện hành: một env/URL DB cho API và migration, contracts thuộc service, web Next.js chạy ngoài Compose. Hướng dẫn người nhận source ở [SETUP](SETUP.md).
+
 ## Kết quả
 
 - Identity và Payment dùng Prisma; Inventory và Booking dùng TypeORM. Gateway không có database.

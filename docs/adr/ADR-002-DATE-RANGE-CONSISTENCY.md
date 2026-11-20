@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Quyết định của thiết kế 0.3; migration/concurrency test chưa được thực hiện trên ứng dụng.
+Đã triển khai migration/constraint tại Inventory và kiểm thử cạnh tranh. Xem [báo cáo API](../API_ACCEPTANCE_REPORT.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md) theo từng mốc.
 
 ## Bối cảnh
 

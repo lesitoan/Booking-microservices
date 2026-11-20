@@ -2,6 +2,8 @@
 
 Service NestJS độc lập. Modules: Auth, Service Auth, Database. Sở hữu `identity_db`, dùng Prisma.
 
+Xem [cài đặt hệ thống từ đầu](../../docs/SETUP.md) để chạy cả backend/web; phần dưới dành cho service riêng với hạ tầng và env đã có.
+
 ## Chạy riêng
 
 Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư mục service có manifest, lockfile và build context riêng.
@@ -10,6 +12,7 @@ Chép `.env.example` thành `.env.dev` và điền endpoint/credential. Thư m�
 npm ci
 npm run build
 npm test
+npm run migrate:dev
 npm run dev
 ```
 
@@ -21,11 +24,11 @@ Build image: `docker build -t booking-identity:local .`. Image chỉ chứa depe
 - `src/domain`: quy tắc và kiểu nghiệp vụ của service (nếu có).
 - `src/platform`: hạ tầng HTTP, auth, database hoặc messaging thuộc riêng service.
 - `src/contracts`: snapshot wire v1. Thay đổi tương thích qua HTTP/RabbitMQ, không import source từ service khác.
-- `test`: kiểm tra ranh giới source.
+- `test`: kiểm tra ranh giới source và các unit test thuộc service (nếu có).
 
 ## Database
 
-Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `IDENTITY_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. State, inbox và outbox dùng cùng local transaction.
+Schema ở `prisma/schema.prisma`; build tự sinh Prisma client riêng. Migration SQL trong `database/migrations` là nguồn quản lý schema, constraints và quyền PostgreSQL. Chạy `npm run migrate:dev`; lệnh đọc cùng `.env.dev` và cùng `IDENTITY_DATABASE_URL` với API. Tài khoản này sở hữu schema và có quyền DDL lẫn đọc/ghi dữ liệu. User và phiên đăng nhập được quản lý trong database Identity; Identity không có broker/inbox/outbox nghiệp vụ.
 
 ## Cấu hình độc lập
 

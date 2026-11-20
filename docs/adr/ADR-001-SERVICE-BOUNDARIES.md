@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Quyết định của thiết kế 0.3; chưa triển khai hoặc nghiệm thu ứng dụng.
+Đã triển khai backend độc lập; cập nhật stack frontend và loại shared runtime package ngày 20/11/2026. Bằng chứng theo [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md) và [tiến độ FE](../../apps/web/docs/IMPLEMENTATION_STATUS.md).
 
 ## Bối cảnh
 
@@ -10,7 +10,7 @@ Hệ thống cần bốn service nghiệp vụ để tách quyền sở hữu d�
 
 ## Quyết định
 
-5 backend NestJS: API Gateway, Identity, Inventory/Catalog, Booking, Payment; React SPA. Catalog/giá/quote/reservation cùng Inventory để bảo vệ invariant tại nơi sở hữu. Booking điều phối, Payment giữ ledger/provider integration. Monorepo, DB/role riêng; shared packages chỉ contracts/technical helpers.
+5 backend NestJS: API Gateway, Identity, Inventory/Catalog, Booking, Payment; Next.js App Router + React, Redux Toolkit. Catalog/giá/quote/reservation cùng Inventory để bảo vệ invariant tại nơi sở hữu. Booking điều phối, Payment giữ ledger/provider integration. Monorepo, DB/role riêng. Mỗi service giữ schema wire/helper và dependency riêng, không import shared runtime package. OpenAPI phát hành thành JSON snapshot, kiểm thử tương thích ở root.
 
 Một hồ sơ cơ sở duy nhất, không marketplace/multi-tenant. Admin quản lý mọi phòng/giá; Customer vẫn chỉ được xem/thao tác booking/payment của mình. API quản trị dùng `/admin/property` và `/admin/rooms/*`, không chọn/create thêm cơ sở.
 
