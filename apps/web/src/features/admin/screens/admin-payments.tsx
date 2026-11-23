@@ -395,6 +395,53 @@ export function AdminReceiptDetail({ id }: { id: string }) {
   );
 }
 
+function RefundLookupField({
+  name,
+  value,
+}: {
+  name: "ba_xid" | "refund_id";
+  value?: string | null;
+}) {
+  const [copyStatus, setCopyStatus] = useState<"copied" | "failed">();
+  const copy = async () => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <dt className="text-xs text-muted">{name}</dt>
+      <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {value ? (
+          <>
+            <code className="text-sm break-all select-all">{value}</code>
+            <Button
+              size="sm"
+              aria-label={"Sao chép " + name}
+              onClick={() => void copy()}
+            >
+              Sao chép
+            </Button>
+          </>
+        ) : (
+          <span className="text-sm text-muted">Chưa có dữ liệu</span>
+        )}
+        {copyStatus && (
+          <p role="status" className="basis-full text-xs text-muted">
+            {copyStatus === "copied"
+              ? "Đã sao chép " + name + "."
+              : "Không sao chép được. Bạn có thể chọn và sao chép mã ở trên."}
+          </p>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 export function AdminRefundDetail({ id }: { id: string }) {
   const query = useAdminRefundQuery(id, {
     pollingInterval: 15000,
@@ -437,6 +484,16 @@ export function AdminRefundDetail({ id }: { id: string }) {
             <p className="text-sm">
               Cập nhật lúc {instantLabel(refund.updatedAt)}
             </p>
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="text-sm font-semibold">Tra cứu trên SePay</h3>
+              <dl className="space-y-3">
+                <RefundLookupField name="ba_xid" value={refund.bankAccountId} />
+                <RefundLookupField
+                  name="refund_id"
+                  value={refund.providerRefundId}
+                />
+              </dl>
+            </div>
             {refund.lastError && (
               <p className="text-sm text-warning">
                 Lỗi gần nhất {refund.lastError}

@@ -644,7 +644,7 @@ export interface paths {
         };
         /**
          * Inspect a refund
-         * @description Role ADMIN.
+         * @description Role ADMIN. Returns the SePay lookup values when available: bankAccountId (ba_xid) and providerRefundId (refund_id).
          */
         get: operations["getApiV1AdminPaymentsRefundsId"];
         put?: never;
@@ -1072,6 +1072,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        payment_RefundDetail: components["schemas"]["payment_Refund"] & {
+            compensationKey: string;
+            providerRefundId: string | null;
+            bankAccountId: string | null;
         };
         payment_Receipt: {
             /** Format: uuid */
@@ -5957,7 +5962,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["payment_Refund"];
+                        data: components["schemas"]["payment_RefundDetail"];
                         meta: {
                             /** Format: uuid */
                             correlationId: string;

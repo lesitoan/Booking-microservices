@@ -116,12 +116,22 @@ export class PaymentQueries {
     return { items: rows.map(refundView), total, page, pageSize };
   }
   async refund(id: string) {
-    const refund = await this.database.client.paymentRefund.findUnique({ where: { id } });
-    if (!refund) throw missing();
-    return {
-      ...refundView(refund),
-      compensationKey: refund.compensationKey,
-      providerRefundId: refund.providerId,
-    };
+    return this.database.client.$transaction(
+      async (tx) => {
+        const refund = await tx.paymentRefund.findUnique({ where: { id } });
+        if (!refund) throw missing();
+        const receipt = await tx.receipt.findUnique({
+          where: { id: refund.receiptId },
+          select: { bankAccountId: true },
+        });
+        return {
+          ...refundView(refund),
+          compensationKey: refund.compensationKey,
+          providerRefundId: refund.providerId,
+          bankAccountId: receipt?.bankAccountId ?? null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 }

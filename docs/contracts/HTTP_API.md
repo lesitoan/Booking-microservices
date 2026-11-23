@@ -180,7 +180,7 @@ Các mutation trong mục Admin operations này ghi audit actor/reason/operation
 | GET `/admin/payments/reviews` | Payment | Review cases, disposition, tuổi case, dữ liệu đã che |
 | GET `/admin/payments/receipts/{id}` | Payment | Receipt/aliases/refund status được phép; raw payload không trả mặc định |
 | GET `/admin/payments/refunds` | Payment | Refund state/age/provider code không chứa credential |
-| GET `/admin/payments/refunds/{id}` | Payment | Chi tiết operation, key identity và kết quả đã che |
+| GET `/admin/payments/refunds/{id}` | Payment | Chi tiết hoàn tiền. `bankAccountId` và `providerRefundId` dùng làm `ba_xid` và `refund_id` khi tra cứu trên SePay. Giá trị có thể là `null`. |
 | POST `/admin/payments/reconcile` | Payment | `{attemptId? hoặc receiptId?, reason}` → 202 job; chỉ scope cấu hình hệ thống |
 | POST `/admin/payments/receipts/{id}/refund` | Payment | Full-refund review receipt chưa allocate, API UUID rõ, reason/key; 409 nếu allocated/unknown active operation |
 | POST `/admin/payments/refunds/{id}/retry` | Payment | UNKNOWN/PENDING → lookup/same key; FAILED/REJECTED → 409 REFUND_REQUIRES_REVIEW trong P0, không tạo key/ý định mới |

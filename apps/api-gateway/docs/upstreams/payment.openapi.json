@@ -1269,7 +1269,7 @@
             "accessToken": []
           }
         ],
-        "description": "Role ADMIN.",
+        "description": "Role ADMIN. Returns the SePay lookup values when available: bankAccountId (ba_xid) and providerRefundId (refund_id).",
         "parameters": [
           {
             "name": "id",
@@ -1307,7 +1307,7 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Refund"
+                      "$ref": "#/components/schemas/RefundDetail"
                     },
                     "meta": {
                       "type": "object",
@@ -2832,6 +2832,47 @@
           "lastError",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "RefundDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Refund"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "compensationKey": {
+                "type": "string"
+              },
+              "providerRefundId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bankAccountId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "compensationKey",
+              "providerRefundId",
+              "bankAccountId"
+            ]
+          }
         ]
       },
       "Receipt": {

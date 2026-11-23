@@ -6,6 +6,7 @@ export type Saga = components["schemas"]["booking_Saga"];
 export type Review = components["schemas"]["payment_Review"];
 export type Receipt = components["schemas"]["payment_Receipt"];
 export type Refund = components["schemas"]["payment_Refund"];
+type RefundDetail = components["schemas"]["payment_RefundDetail"];
 export type ReconcileRequest =
   operations["postApiV1AdminPaymentsReconcile"]["requestBody"]["content"]["application/json"];
 type ReconcileAccepted = components["schemas"]["payment_ReconcileAccepted"];
@@ -55,7 +56,7 @@ const adminOperationsApi = baseApi.injectEndpoints({
       query: (params) => ({ url: payments + "/refunds", params }),
       providesTags: ["Refunds"],
     }),
-    adminRefund: build.query<Refund, string>({
+    adminRefund: build.query<RefundDetail, string>({
       query: (id) => payments + "/refunds/" + id,
       transformResponse: responseData,
       providesTags: ["Refunds"],
