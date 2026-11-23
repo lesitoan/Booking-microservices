@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition } from "react";
 import { useQuoteMutation, type Room } from "../api/catalog-api";
 import { StaySearchForm } from "./stay-search-form";
 import type { StaySearch } from "../lib/stay-search";
@@ -27,6 +28,7 @@ export function QuotePanel({
   const params = useSearchParams();
   const [getQuote, quote] = useQuoteMutation();
   const [create, booking] = useCreateBookingMutation();
+  const [reserving, startTransition] = useTransition();
   const once = useIdempotentAction("create-booking:" + room.id);
   const countdown = useCountdown(quote.data?.expiresAt);
   const value = quote.data;
@@ -35,14 +37,16 @@ export function QuotePanel({
       await getQuote({ ...stay, roomId: room.id }).unwrap();
     } catch {}
   };
-  const reserve = async () => {
-    if (!value) return;
-    try {
-      const accepted = await once({ quoteId: value.quoteId }, (key) =>
-        create({ quoteId: value.quoteId, key }).unwrap(),
-      );
-      router.push("/bookings/" + accepted.bookingId);
-    } catch {}
+  const reserve = () => {
+    if (!value || reserving) return;
+    startTransition(async () => {
+      try {
+        const accepted = await once({ quoteId: value.quoteId }, (key) =>
+          create({ quoteId: value.quoteId, key }).unwrap(),
+        );
+        startTransition(() => router.push("/bookings/" + accepted.bookingId));
+      } catch {}
+    });
   };
   return (
     <Card className="space-y-5 lg:sticky lg:top-6">
@@ -59,7 +63,7 @@ export function QuotePanel({
               value={initialStay}
               capacity={room.capacity}
               onSubmit={submit}
-              busy={quote.isLoading}
+              busy={quote.isLoading || reserving}
               label="Lấy báo giá"
             />
           </div>
@@ -105,13 +109,13 @@ export function QuotePanel({
               <Button
                 variant="primary"
                 className="w-full"
-                loading={booking.isLoading}
+                loading={reserving}
                 disabled={
                   !acceptingBookings || !countdown?.remaining || quote.isLoading
                 }
-                onClick={() => void reserve()}
+                onClick={reserve}
               >
-                Đặt phòng ngay
+                {reserving ? "Đang gửi yêu cầu đặt phòng..." : "Đặt phòng ngay"}
               </Button>
             </section>
           )}

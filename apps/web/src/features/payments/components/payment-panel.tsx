@@ -15,15 +15,31 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/components/feedback/api-error";
 import { Loading, QueryError } from "@/components/feedback/query-state";
 import { money } from "@/lib/format";
-export function PaymentPanel({ id }: { id: string }) {
+export function PaymentPanel({
+  id,
+  preparingUntil,
+}: {
+  id: string;
+  preparingUntil?: string;
+}) {
   const select = useMemo(() => paymentsApi.endpoints.payment.select(id), [id]);
   const cached = useAppSelector(select);
+  const preparation = useCountdown(preparingUntil);
+  // Booking can expose the attempt ID before Payment consumes the preparation message.
+  const waitingForAttempt =
+    !!preparingUntil &&
+    preparation?.remaining !== 0 &&
+    !cached.data &&
+    cached.error &&
+    "status" in cached.error &&
+    cached.error.status === 404;
   const payment = usePaymentQuery(id, {
-    pollingInterval: cached.error
-      ? 10000
-      : cached.data?.instructionsClosed
-        ? 0
-        : 2000,
+    pollingInterval:
+      cached.error && !waitingForAttempt
+        ? 10000
+        : cached.data?.instructionsClosed
+          ? 0
+          : 2000,
     skipPollingIfUnfocused: true,
     refetchOnMountOrArgChange: true,
   });
@@ -43,8 +59,19 @@ export function PaymentPanel({ id }: { id: string }) {
       setCooldown(new Date(Date.now() + 30000).toISOString());
     }
   };
-  if (payment.isLoading)
-    return <Loading label="Đang lấy thông tin thanh toán..." />;
+  if (
+    payment.isLoading ||
+    waitingForAttempt ||
+    (!payment.error &&
+      !payment.data?.instructionsClosed &&
+      payment.data?.instruction &&
+      !timer)
+  )
+    return (
+      <Card>
+        <Loading label="Đang chuẩn bị thông tin thanh toán..." />
+      </Card>
+    );
   if (!payment.data || payment.error)
     return <QueryError error={payment.error} retry={payment.refetch} />;
   const value = payment.data;

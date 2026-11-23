@@ -12,6 +12,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ApiError } from "@/components/feedback/api-error";
 import { Loading, QueryError } from "@/components/feedback/query-state";
+
+const paymentPreparationWindowMs = 45_000;
+
 export function BookingDetailScreen({ id }: { id: string }) {
   return (
     <SessionGate role="CUSTOMER">
@@ -22,13 +25,25 @@ export function BookingDetailScreen({ id }: { id: string }) {
 function BookingDetail({ id }: { id: string }) {
   const model = useBookingDetail(id);
   const value = model.booking.data;
-  if (model.booking.isLoading) return <Loading />;
+  if (model.booking.isLoading)
+    return <Loading label="Đang tải yêu cầu đặt phòng..." />;
   if (!value)
     return (
       <main className="mx-auto max-w-7xl p-6">
         <QueryError error={model.booking.error} retry={model.booking.refetch} />
       </main>
     );
+  const preparingUntil =
+    value.state === "PAYMENT_PROCESSING"
+      ? new Date(
+          Math.min(
+            Date.parse(value.updatedAt) + paymentPreparationWindowMs,
+            value.holdExpiresAt ? Date.parse(value.holdExpiresAt) : Infinity,
+          ),
+        ).toISOString()
+      : undefined;
+  const startingPayment =
+    model.action.isLoading && model.action.originalArgs?.action === "pay";
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <Link
@@ -66,15 +81,19 @@ function BookingDetail({ id }: { id: string }) {
         <div className="space-y-5">
           <Card className="space-y-4">
             <h2 className="text-lg font-semibold">Tiến trình đặt phòng</h2>
-            <p className="text-sm text-muted">
-              {value.state === "CONFIRMED"
-                ? "Kỳ lưu trú của bạn đã được xác nhận."
-                : value.state === "AWAITING_PAYMENT"
-                  ? "Phòng đã được giữ tạm. Bắt đầu thanh toán trước khi hết thời gian giữ."
-                  : value.state === "FAILED" || value.state === "CANCELLED"
-                    ? "Yêu cầu đã kết thúc. Bạn có thể tìm phòng và tạo yêu cầu mới."
-                    : "Hệ thống đang xử lý. Kết quả sẽ cập nhật từ máy chủ."}
-            </p>
+            {value.state === "PENDING_HOLD" ? (
+              <Loading label="Đang giữ phòng. Vui lòng chờ..." />
+            ) : (
+              <p className="text-sm text-muted">
+                {value.state === "CONFIRMED"
+                  ? "Kỳ lưu trú của bạn đã được xác nhận."
+                  : value.state === "AWAITING_PAYMENT"
+                    ? "Phòng đã được giữ tạm. Bắt đầu thanh toán trước khi hết thời gian giữ."
+                    : value.state === "FAILED" || value.state === "CANCELLED"
+                      ? "Yêu cầu đã kết thúc. Bạn có thể tìm phòng và tạo yêu cầu mới."
+                      : "Hệ thống đang xử lý. Kết quả sẽ cập nhật từ máy chủ."}
+              </p>
+            )}
             {model.countdown && value.state === "AWAITING_PAYMENT" && (
               <p role="status" className="text-sm font-medium text-primary">
                 Thời gian giữ phòng: {model.countdown.label}
@@ -94,7 +113,9 @@ function BookingDetail({ id }: { id: string }) {
                   }
                   onClick={() => void model.perform("pay")}
                 >
-                  Bắt đầu thanh toán
+                  {startingPayment
+                    ? "Đang bắt đầu thanh toán..."
+                    : "Bắt đầu thanh toán"}
                 </Button>
               )}
               {value.allowedActions.includes("CANCEL") && (
@@ -117,7 +138,11 @@ function BookingDetail({ id }: { id: string }) {
             </div>
           </Card>
           {value.attemptId && value.allowedActions.includes("VIEW_PAYMENT") && (
-            <PaymentPanel key={value.attemptId} id={value.attemptId} />
+            <PaymentPanel
+              key={value.attemptId}
+              id={value.attemptId}
+              preparingUntil={preparingUntil}
+            />
           )}
           <FinancialSummary value={value.financialSummary} />
         </div>
