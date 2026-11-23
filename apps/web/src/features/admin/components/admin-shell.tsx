@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
@@ -7,7 +8,6 @@ import {
   CalendarDays,
   ClipboardList,
   CreditCard,
-  DoorClosed,
   LayoutDashboard,
   LogOut,
   Settings,
@@ -39,9 +39,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside className="border-b border-[#dfe7f3] bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 lg:p-5 lg:pt-6">
           <Link href="/admin" className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <DoorClosed size={21} aria-hidden />
-            </span>
+            <Image
+              src={HOMESTAY.logo}
+              alt=""
+              width={48}
+              height={48}
+              className="size-12 shrink-0 object-contain"
+            />
             <span className="min-w-0 truncate text-sm leading-snug font-bold">
               {property?.name || HOMESTAY.name}
             </span>

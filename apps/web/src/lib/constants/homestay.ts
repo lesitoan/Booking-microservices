@@ -1,5 +1,6 @@
 export const HOMESTAY = {
   name: "Làng Lá HomeStay",
+  logo: "/Lang-La-logo-1x1.jpg",
   tagline: "Điểm dừng chân cho những hành trình",
   description:
     "Không gian lưu trú ấm áp dành cho khách du lịch, gia đình và những người bạn đồng hành.",

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Leaf } from "lucide-react";
+import Image from "next/image";
 import { HOMESTAY } from "@/lib/constants/homestay";
 import { cn } from "@/lib/cn";
 export function SiteBrand({ inverse = false }: { inverse?: boolean }) {
@@ -12,14 +12,13 @@ export function SiteBrand({ inverse = false }: { inverse?: boolean }) {
         inverse ? "text-white" : "text-primary",
       )}
     >
-      <span
-        className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-full",
-          inverse ? "bg-white/10" : "bg-primary-light",
-        )}
-      >
-        <Leaf size={25} strokeWidth={1.5} aria-hidden />
-      </span>
+      <Image
+        src={HOMESTAY.logo}
+        alt=""
+        width={56}
+        height={56}
+        className="size-12 shrink-0 object-contain sm:size-14"
+      />
       <span className="min-w-0 font-serif text-xl leading-tight font-semibold italic sm:text-2xl">
         {HOMESTAY.name}
       </span>
