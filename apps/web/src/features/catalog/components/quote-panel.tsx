@@ -111,7 +111,7 @@ export function QuotePanel({
                 }
                 onClick={() => void reserve()}
               >
-                Yêu cầu giữ phòng
+                Đặt phòng ngay
               </Button>
             </section>
           )}
