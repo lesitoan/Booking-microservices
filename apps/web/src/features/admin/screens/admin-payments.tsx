@@ -90,7 +90,7 @@ function ReviewList() {
     },
   );
   return (
-    <Card className="space-y-4 border-[#dfe7f3]">
+    <>
       <PaymentFilters
         states={["OPEN"]}
         state={state}
@@ -152,7 +152,7 @@ function ReviewList() {
           )
         }
       </AdminData>
-    </Card>
+    </>
   );
 }
 
@@ -167,7 +167,7 @@ function RefundList() {
     },
   );
   return (
-    <Card className="space-y-4 border-[#dfe7f3]">
+    <>
       <PaymentFilters
         states={[
           "INTENT_STORED",
@@ -230,40 +230,48 @@ function RefundList() {
           )
         }
       </AdminData>
-    </Card>
+    </>
   );
 }
 
 export function AdminPayments({ view }: { view: "reviews" | "refunds" }) {
   return (
     <>
-      <AdminHeading
-        title="Thanh toán"
-        description="Kiểm tra giao dịch, đối soát và theo dõi hoàn tiền."
-        action={<ReconcileAction />}
-      />
-      <nav
-        aria-label="Mục thanh toán"
-        className="mb-4 flex flex-wrap justify-end gap-2"
-      >
-        <Button asChild variant={view === "reviews" ? "primary" : "outline"}>
-          <Link
-            href="/admin/payments"
-            aria-current={view === "reviews" ? "page" : undefined}
+      <AdminHeading title="Thanh toán" action={<ReconcileAction />} />
+      <Card className="border-[#dfe7f3] p-0 sm:p-0">
+        <nav
+          aria-label="Mục thanh toán"
+          className="grid grid-cols-2 divide-x divide-border-strong border-b border-border-strong"
+        >
+          <Button
+            asChild
+            variant={view === "reviews" ? "primary" : "ghost"}
+            className="h-12 w-full md:h-12"
           >
-            Cần kiểm tra
-          </Link>
-        </Button>
-        <Button asChild variant={view === "refunds" ? "primary" : "outline"}>
-          <Link
-            href="/admin/payments/refunds"
-            aria-current={view === "refunds" ? "page" : undefined}
+            <Link
+              href="/admin/payments"
+              aria-current={view === "reviews" ? "page" : undefined}
+            >
+              Cần kiểm tra
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant={view === "refunds" ? "primary" : "ghost"}
+            className="h-12 w-full md:h-12"
           >
-            Hoàn tiền
-          </Link>
-        </Button>
-      </nav>
-      {view === "reviews" ? <ReviewList /> : <RefundList />}
+            <Link
+              href="/admin/payments/refunds"
+              aria-current={view === "refunds" ? "page" : undefined}
+            >
+              Hoàn tiền
+            </Link>
+          </Button>
+        </nav>
+        <div className="space-y-4 p-4 sm:p-5">
+          {view === "reviews" ? <ReviewList /> : <RefundList />}
+        </div>
+      </Card>
     </>
   );
 }

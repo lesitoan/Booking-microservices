@@ -42,11 +42,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
               <DoorClosed size={21} aria-hidden />
             </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm leading-snug font-bold">
-                {property?.name || HOMESTAY.name}
-              </span>
-              <span className="block text-xs text-muted">Quản trị cơ sở</span>
+            <span className="min-w-0 truncate text-sm leading-snug font-bold">
+              {property?.name || HOMESTAY.name}
             </span>
           </Link>
           <Button

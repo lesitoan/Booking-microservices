@@ -41,7 +41,6 @@ export function AdminRooms() {
     <>
       <AdminHeading
         title="Phòng & giá"
-        description="Quản lý phòng, giá cơ sở và giá riêng từng đêm."
         action={
           <Button
             variant="primary"

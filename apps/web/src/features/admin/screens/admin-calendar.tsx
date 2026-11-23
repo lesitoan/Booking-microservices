@@ -108,10 +108,7 @@ export function AdminCalendar() {
 
   return (
     <>
-      <AdminHeading
-        title="Lịch phòng"
-        description="Chọn mã phòng để xem lượt giữ và đặt phòng trong tuần."
-      />
+      <AdminHeading title="Lịch phòng" />
       <Card className="space-y-4 border-[#dfe7f3]">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <Field label="Từ ngày">

@@ -141,10 +141,7 @@ export function AdminProperty() {
   const [saved, setSaved] = useState(false);
   return (
     <>
-      <AdminHeading
-        title="Cài đặt cơ sở"
-        description="Cập nhật hồ sơ cơ sở và trạng thái nhận đặt phòng."
-      />
+      <AdminHeading title="Cài đặt cơ sở" />
       <Card className="space-y-4 border-[#dfe7f3]">
         {saved && <Feedback>Đã lưu cài đặt cơ sở.</Feedback>}
         <AdminData

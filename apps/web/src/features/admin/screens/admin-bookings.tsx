@@ -21,7 +21,6 @@ import {
   AdminHeading,
   AdminStatus,
   AdminTable,
-  Field,
   reasonLabel,
   shortId,
   statusLabel,
@@ -87,15 +86,12 @@ export function AdminBookings() {
   const query = useAdminSagasQuery({ page, pageSize: 12, state });
   return (
     <>
-      <AdminHeading
-        title="Đặt phòng"
-        description="Theo dõi tiến độ Saga của từng đơn đặt phòng."
-      />
+      <AdminHeading title="Đặt phòng" />
       <Card className="space-y-4 border-[#dfe7f3]">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <Field label="Trạng thái Saga">
+          <div className="min-w-0">
             <Select
-              label="Trạng thái Saga"
+              label="Lọc theo trạng thái"
               value={state ?? "all"}
               onValueChange={(value) => {
                 setState(sagaStates.find((state) => state === value));
@@ -103,7 +99,7 @@ export function AdminBookings() {
               }}
               options={sagaOptions}
             />
-          </Field>
+          </div>
           <Button
             className="ml-auto"
             loading={query.isFetching}
@@ -122,12 +118,7 @@ export function AdminBookings() {
             data.length ? (
               <>
                 <AdminTable
-                  columns={[
-                    "Đơn đặt phòng",
-                    "Trạng thái Saga",
-                    "Lý do",
-                    "Cập nhật",
-                  ]}
+                  columns={["Đơn đặt phòng", "Trạng thái", "Lý do", "Cập nhật"]}
                 >
                   {data.map((saga) => (
                     <tr key={saga.sagaId}>

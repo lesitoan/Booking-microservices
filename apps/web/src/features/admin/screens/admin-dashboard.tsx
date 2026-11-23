@@ -13,7 +13,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAvailabilityCalendarQuery } from "@/features/availability/api/availability-api";
 import { todayInProperty } from "@/features/catalog/lib/stay-search";
-import { dateConfig } from "@/lib/config/date";
 import { dateLabel } from "@/lib/format";
 import { useAdminRoomsQuery } from "../api/admin-catalog-api";
 import {
@@ -132,10 +131,6 @@ export function AdminDashboard() {
     <>
       <AdminHeading
         title="Tổng quan"
-        description={new Intl.DateTimeFormat("vi-VN", {
-          dateStyle: "full",
-          timeZone: dateConfig.timezone,
-        }).format(new Date(today + "T12:00:00Z"))}
         action={
           <Button asChild variant="primary">
             <Link href="/admin/calendar">

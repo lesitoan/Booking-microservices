@@ -59,3 +59,8 @@ html {
 footer :focus-visible {
   outline-color: white;
 }
+
+/* Include portaled dialogs and pickers while the admin layout is active. */
+body:has([data-admin-ui]) * {
+  border-radius: 0;
+}

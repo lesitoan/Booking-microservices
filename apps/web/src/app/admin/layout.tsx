@@ -10,8 +10,10 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <SessionGate role="ADMIN">
-      <AdminShell>{children}</AdminShell>
-    </SessionGate>
+    <div data-admin-ui="">
+      <SessionGate role="ADMIN">
+        <AdminShell>{children}</AdminShell>
+      </SessionGate>
+    </div>
   );
 }

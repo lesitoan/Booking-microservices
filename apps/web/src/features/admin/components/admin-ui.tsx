@@ -4,23 +4,14 @@ import { Loading, QueryError } from "@/components/feedback/query-state";
 
 export function AdminHeading({
   title,
-  description,
   action,
 }: {
   title: string;
-  description?: string;
   action?: ReactNode;
 }) {
   return (
     <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {title}
-        </h1>
-        {description && (
-          <p className="mt-2 text-sm text-muted">{description}</p>
-        )}
-      </div>
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
       {action && <div className="ml-auto">{action}</div>}
     </header>
   );
