@@ -17,16 +17,9 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
     <main className="mx-auto max-w-md px-4 py-12">
       <Card className="space-y-6 p-6 sm:p-8">
         <BedDouble size={30} className="text-primary" aria-hidden />
-        <div>
-          <h1 className="text-2xl font-semibold">
-            {registering ? "Tạo tài khoản" : "Đăng nhập"}
-          </h1>
-          <p className="mt-2 text-sm text-muted">
-            {registering
-              ? "Lưu đặt phòng và theo dõi kỳ nghỉ của bạn."
-              : "Theo dõi và tiếp tục đặt phòng của bạn."}
-          </p>
-        </div>
+        <h1 className="text-2xl font-semibold">
+          {registering ? "Tạo tài khoản" : "Đăng nhập"}
+        </h1>
         {model.created ? (
           <div role="status" className="space-y-4">
             <CheckCircle2 className="text-success" aria-hidden />

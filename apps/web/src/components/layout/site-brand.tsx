@@ -8,7 +8,7 @@ export function SiteBrand({ inverse = false }: { inverse?: boolean }) {
       href="/"
       aria-label={HOMESTAY.name + " — Trang chủ"}
       className={cn(
-        "inline-flex min-h-11 shrink-0 items-center gap-3",
+        "inline-flex min-h-11 min-w-0 max-w-full items-center gap-3",
         inverse ? "text-white" : "text-primary",
       )}
     >
@@ -20,18 +20,8 @@ export function SiteBrand({ inverse = false }: { inverse?: boolean }) {
       >
         <Leaf size={25} strokeWidth={1.5} aria-hidden />
       </span>
-      <span>
-        <span className="block font-serif text-xl font-semibold italic sm:text-2xl">
-          {HOMESTAY.name}
-        </span>
-        <span
-          className={cn(
-            "mt-0.5 block text-xs font-medium",
-            inverse ? "text-footer-muted" : "text-muted",
-          )}
-        >
-          Chốn nghỉ giữa hành trình
-        </span>
+      <span className="min-w-0 font-serif text-xl leading-tight font-semibold italic sm:text-2xl">
+        {HOMESTAY.name}
       </span>
     </Link>
   );

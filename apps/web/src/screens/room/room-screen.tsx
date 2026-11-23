@@ -35,9 +35,6 @@ export function RoomScreen({ id }: { id: string }) {
         Danh sách phòng
       </Link>
       <div className="space-y-3">
-        <p className="text-sm text-primary">
-          {property.data?.name || "Làng Lá HomeStay"}
-        </p>
         <h1 className="text-3xl font-semibold">Phòng {value.code}</h1>
         <Badge>
           <Users size={14} aria-hidden />

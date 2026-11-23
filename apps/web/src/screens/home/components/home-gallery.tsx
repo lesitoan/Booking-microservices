@@ -14,9 +14,7 @@ export function HomeGallery() {
       className="space-y-6 border-t border-border-strong py-12 sm:py-16"
     >
       <SectionHeading
-        eyebrow="Một góc nhìn gần hơn"
         title="Không gian tại Làng Lá"
-        description="Tìm một góc nghỉ ngơi cho hành trình của riêng bạn."
         action={
           <Button variant="ghost" onClick={() => model.open(0)}>
             <Images />

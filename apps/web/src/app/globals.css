@@ -60,7 +60,7 @@ footer :focus-visible {
   outline-color: white;
 }
 
-/* Include portaled dialogs and pickers while the admin layout is active. */
-body:has([data-admin-ui]) * {
+/* Square corners also apply to shared dialogs and pickers rendered in portals. */
+body * {
   border-radius: 0;
 }

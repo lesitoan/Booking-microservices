@@ -15,13 +15,7 @@ export function HomeRooms() {
   return (
     <section id="phong-nghi" className="space-y-6 py-12 sm:py-16">
       <SectionHeading
-        eyebrow="Không gian của bạn"
         title="Chọn phòng cho chuyến đi"
-        description={
-          model.stay
-            ? "Những căn phòng phù hợp với kỳ lưu trú bạn đã chọn."
-            : "Từ những chuyến đi một mình đến kỳ nghỉ cùng người thân, tìm căn phòng phù hợp với bạn."
-        }
         action={
           <Link
             href="/#lich-phong"

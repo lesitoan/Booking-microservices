@@ -20,9 +20,7 @@ export function HomeAvailability() {
       className="space-y-6 border-t border-border-strong py-12 sm:py-16"
     >
       <SectionHeading
-        eyebrow="Lên kế hoạch cho chuyến đi"
         title="Lịch phòng tại Làng Lá"
-        description="Xem các đêm đã đặt, đang được giữ và còn trống trước khi chọn kỳ lưu trú."
         action={
           <SegmentedControl
             label="Chế độ xem lịch phòng"

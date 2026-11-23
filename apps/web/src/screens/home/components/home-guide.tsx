@@ -34,12 +34,7 @@ export function HomeComforts() {
       aria-label="Trải nghiệm lưu trú"
       className="grid items-center gap-6 border-y border-border-strong py-8 lg:grid-cols-[1fr_2fr]"
     >
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-primary">
-          Đi để khám phá, ở để nghỉ ngơi
-        </p>
-        <h2 className="text-2xl font-semibold">Ở lại và tận hưởng</h2>
-      </div>
+      <h2 className="text-2xl font-semibold">Ở lại và tận hưởng</h2>
       <div className="grid grid-cols-2 gap-x-5 gap-y-5 text-sm">
         {[
           { icon: Wifi, label: "Kết nối Wi-Fi" },
@@ -62,11 +57,7 @@ export function HomeGuide() {
       id="huong-dan"
       className="space-y-8 border-t border-border-strong py-12 sm:py-16"
     >
-      <SectionHeading
-        eyebrow="Chuẩn bị cho chuyến đi"
-        title="Đặt phòng thật dễ dàng"
-        description="Chọn kỳ lưu trú, xem báo giá và theo dõi đặt phòng ngay trên website."
-      />
+      <SectionHeading title="Đặt phòng thật dễ dàng" />
       <div className="grid gap-6 md:grid-cols-3">
         {steps.map(({ icon: Icon, title, description }, index) => (
           <article

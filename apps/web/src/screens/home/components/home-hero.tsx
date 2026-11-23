@@ -34,20 +34,12 @@ export function HomeHero() {
       <div className="absolute inset-0 -z-10 bg-black/60 lg:bg-linear-to-r lg:from-black/75 lg:via-black/60 lg:to-black/35" />
       <div className="mx-auto flex min-h-[640px] max-w-7xl flex-col justify-between px-4 pt-20 pb-5 sm:min-h-[600px] sm:px-6 sm:pt-24 lg:min-h-[640px]">
         <div className="max-w-xl space-y-5">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <span className="size-2 rounded-full bg-white" />
-            Homestay cho những chuyến đi
-          </p>
           <h1 className="font-serif text-[40px] leading-tight font-medium italic sm:text-6xl">
             {HOMESTAY.name}
           </h1>
           <p className="text-balance text-2xl leading-snug font-semibold sm:text-3xl">
             Dừng chân giữa hành trình.
             <br />Ở lại cùng những điều bình dị.
-          </p>
-          <p className="max-w-md text-pretty text-sm leading-7 text-white">
-            Một chốn nghỉ ngơi ấm áp cho chuyến đi của bạn, gia đình và những
-            người bạn đồng hành.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <Link
