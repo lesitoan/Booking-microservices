@@ -5,17 +5,16 @@ import {
   useRoomFeedInfiniteQuery,
 } from "@/features/catalog/api/catalog-api";
 import {
-  parseStay,
-  stayParams,
-  type StaySearch,
+  parseRoomFilters,
+  roomFilterParams,
+  type RoomFilters,
 } from "@/features/catalog/lib/stay-search";
 export function useCatalog() {
   const params = useSearchParams();
   const router = useRouter();
-  const parsed = parseStay(params);
-  const stay = parsed.success ? parsed.data : undefined;
+  const { filters, invalidDates, invalidGuests } = parseRoomFilters(params);
   const property = usePropertyQuery();
-  const rooms = useRoomFeedInfiniteQuery(stay ?? {});
+  const rooms = useRoomFeedInfiniteQuery(filters);
   const pages = rooms.currentData?.pages;
   const items = Array.from(
     new Map(
@@ -23,28 +22,31 @@ export function useCatalog() {
     ).values(),
   );
   const total = pages?.at(-1)?.meta.total;
-  const query = stay ? stayParams(stay) : "";
-  const hasInvalidFilters =
-    !!(params.get("checkIn") || params.get("checkOut")) && !parsed.success;
+  const query = roomFilterParams(filters).toString();
   return {
     property,
     rooms,
-    stay,
+    filters,
     query,
     items,
     total,
-    hasInvalidFilters,
+    invalidDates,
+    invalidGuests,
     loadMore: () => {
       if (rooms.hasNextPage && !rooms.isFetching) void rooms.fetchNextPage();
     },
-    search: (v: StaySearch) => {
+    search: (nextFilters: RoomFilters) => {
       const next = new URLSearchParams(params.toString());
-      for (const [key, value] of new URLSearchParams(stayParams(v)))
+      for (const key of ["checkIn", "checkOut", "guestCount"]) next.delete(key);
+      for (const [key, value] of roomFilterParams(nextFilters))
         next.set(key, value);
       next.delete("page");
-      next.delete("calendarPage");
-      next.set("calendarDate", v.checkIn);
-      router.push("/?" + next.toString() + "#phong-nghi");
+      if (nextFilters.checkIn) {
+        next.delete("calendarPage");
+        next.set("calendarDate", nextFilters.checkIn);
+      }
+      const queryString = next.toString();
+      router.push("/" + (queryString ? "?" + queryString : "") + "#phong-nghi");
     },
   };
 }

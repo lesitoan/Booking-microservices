@@ -1,25 +1,32 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useQuoteMutation, type Room } from "../api/catalog-api";
-import { StaySearchForm } from "./stay-search-form";
-import type { StaySearch } from "../lib/stay-search";
+import { StayDatesField } from "./stay-dates-field";
+import {
+  emptyStayDates,
+  guestOptions,
+  stayDateError,
+  type RoomFilters,
+} from "../lib/stay-search";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useCreateBookingMutation } from "@/features/bookings/api/bookings-api";
 import { useIdempotentAction } from "@/hooks/use-idempotent-action";
 import { useCountdown } from "@/hooks/use-countdown";
 import { Card } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import { ApiError } from "@/components/feedback/api-error";
 import { dateLabel, money } from "@/lib/format";
 export function QuotePanel({
   room,
-  initialStay,
+  initialFilters,
   acceptingBookings,
 }: {
   room: Room;
-  initialStay?: StaySearch;
+  initialFilters: RoomFilters;
   acceptingBookings: boolean;
 }) {
   const auth = useAuth();
@@ -29,14 +36,53 @@ export function QuotePanel({
   const [getQuote, quote] = useQuoteMutation();
   const [create, booking] = useCreateBookingMutation();
   const [reserving, startTransition] = useTransition();
+  const [dates, setDates] = useState({
+    checkIn: initialFilters.checkIn ?? emptyStayDates.checkIn,
+    checkOut: initialFilters.checkOut ?? emptyStayDates.checkOut,
+  });
+  const [guests, setGuests] = useState(() =>
+    initialFilters.guestCount && initialFilters.guestCount <= room.capacity
+      ? initialFilters.guestCount
+      : undefined,
+  );
+  const [dateError, setDateError] = useState<string | undefined>();
+  const [guestAction, setGuestAction] = useState<"quote" | "edit" | null>(null);
+  const [draftGuests, setDraftGuests] = useState("");
   const once = useIdempotentAction("create-booking:" + room.id);
   const countdown = useCountdown(quote.data?.expiresAt);
   const value = quote.data;
-  const submit = async (stay: StaySearch) => {
+  const busy = quote.isLoading || reserving;
+
+  async function requestQuote(guestCount: number) {
+    booking.reset();
     try {
-      await getQuote({ ...stay, roomId: room.id }).unwrap();
+      await getQuote({ ...dates, guestCount, roomId: room.id }).unwrap();
     } catch {}
-  };
+  }
+
+  function openGuests(action: "quote" | "edit") {
+    setDraftGuests(guests ? String(guests) : "");
+    setGuestAction(action);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !acceptingBookings) return;
+    const error = stayDateError(dates);
+    setDateError(error);
+    if (error) return;
+    if (guests) void requestQuote(guests);
+    else openGuests("quote");
+  }
+
+  function confirmGuests() {
+    const count = Number(draftGuests);
+    if (!Number.isInteger(count) || count < 1 || count > room.capacity) return;
+    setGuests(count);
+    setGuestAction(null);
+    if (guestAction === "quote") void requestQuote(count);
+    else if (guests !== count) quote.reset();
+  }
   const reserve = () => {
     if (!value || reserving) return;
     startTransition(async () => {
@@ -58,15 +104,69 @@ export function QuotePanel({
       )}
       {auth.user?.role === "CUSTOMER" ? (
         <>
-          <div className="[&_form]:!grid-cols-1 [&_button[type=submit]]:!mt-0">
-            <StaySearchForm
-              value={initialStay}
-              capacity={room.capacity}
-              onSubmit={submit}
-              busy={quote.isLoading || reserving}
-              label="Lấy báo giá"
+          <form className="space-y-3" onSubmit={submit}>
+            <StayDatesField
+              value={dates}
+              onChange={(next) => {
+                setDates(next);
+                setDateError(undefined);
+                quote.reset();
+              }}
+              error={dateError}
+              disabled={busy}
             />
-          </div>
+            {guests && (
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <span>{guests} khách</span>
+                <button
+                  type="button"
+                  aria-label="Sửa số khách lưu trú"
+                  className="text-primary underline underline-offset-2 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => openGuests("edit")}
+                >
+                  Sửa
+                </button>
+              </div>
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              disabled={!acceptingBookings || reserving}
+              loading={quote.isLoading}
+            >
+              Lấy báo giá
+            </Button>
+          </form>
+          <Dialog
+            open={guestAction !== null}
+            onOpenChange={(open) => {
+              if (!open) setGuestAction(null);
+            }}
+            title="Số khách lưu trú"
+            description={
+              "Phòng này dành cho tối đa " + room.capacity + " khách."
+            }
+          >
+            <Select
+              label="Số khách lưu trú"
+              placeholder="Chọn số khách"
+              value={draftGuests}
+              onValueChange={setDraftGuests}
+              options={guestOptions(room.capacity)}
+            />
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <Button onClick={() => setGuestAction(null)}>Quay lại</Button>
+              <Button
+                variant="primary"
+                disabled={!draftGuests}
+                onClick={confirmGuests}
+              >
+                {guestAction === "quote" ? "Lấy báo giá" : "Lưu số khách"}
+              </Button>
+            </div>
+          </Dialog>
           <ApiError error={quote.error} />
           {value && (
             <section className="space-y-4 border-t border-border pt-5">

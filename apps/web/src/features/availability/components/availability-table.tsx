@@ -5,7 +5,7 @@ import { format, parseISO } from "date-fns";
 import { vi } from "date-fns/locale";
 import { Users } from "lucide-react";
 import type { AvailabilityCalendar } from "../api/availability-api";
-import { stayParams } from "@/features/catalog/lib/stay-search";
+import { roomFilterParams } from "@/features/catalog/lib/stay-search";
 import { cn } from "@/lib/cn";
 const labels = {
   AVAILABLE: "Còn trống",
@@ -136,13 +136,12 @@ export function AvailabilityTable({
                           "/rooms/" +
                           room.roomId +
                           "?" +
-                          stayParams({
+                          roomFilterParams({
                             checkIn: date,
                             checkOut: new Date(Date.parse(date) + 86400000)
                               .toISOString()
                               .slice(0, 10),
-                            guestCount: Math.min(2, room.capacity),
-                          })
+                          }).toString()
                         }
                         className={className}
                         aria-label={

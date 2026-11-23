@@ -47,12 +47,14 @@ export function DateRangePicker({
   onChange,
   minDate,
   id,
+  disabled,
   label = "Ngày nhận và trả phòng",
 }: {
   value: StayRange;
   onChange: (value: StayRange) => void;
   minDate?: string;
   id?: string;
+  disabled?: boolean;
   label?: string;
 }) {
   const selected: DateRange = {
@@ -69,6 +71,7 @@ export function DateRangePicker({
       id={id}
       label={label}
       summary={summary}
+      disabled={disabled}
       calendar={{
         mode: "range",
         defaultMonth: selected.from,

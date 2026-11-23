@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { SectionHeading } from "./section-heading";
 import { useCatalog } from "@/screens/catalog/use-catalog";
 import { RoomCard } from "@/features/catalog/components/room-card";
-import { StaySearchForm } from "@/features/catalog/components/stay-search-form";
+import { RoomSearchForm } from "@/features/catalog/components/room-search-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loading, Empty, QueryError } from "@/components/feedback/query-state";
@@ -26,24 +26,28 @@ export function HomeRooms() {
         }
       />
       <div className="rounded-xl border border-border-strong bg-surface p-5">
-        <StaySearchForm
+        <RoomSearchForm
           key={model.query}
-          value={model.stay}
-          onSubmit={model.search}
-          capacity={10}
+          value={model.filters}
+          onSearch={model.search}
         />
       </div>
       {property && !property.acceptingBookings && (
         <Badge tone="warning">Homestay tạm ngừng nhận đặt phòng mới</Badge>
       )}
-      {model.hasInvalidFilters && (
+      {model.invalidDates && (
         <p role="alert" className="text-sm text-danger">
           Ngày trong đường dẫn chưa hợp lệ. Chọn lại kỳ lưu trú để tiếp tục.
         </p>
       )}
+      {model.invalidGuests && (
+        <p role="alert" className="text-sm text-danger">
+          Số khách trong đường dẫn chưa hợp lệ. Chọn lại số khách nếu cần lọc.
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3 text-sm text-muted">
         <span>
-          {model.stay
+          {model.filters.checkIn
             ? "Giá chính xác nằm trong báo giá theo ngày."
             : "Giá cơ sở mỗi đêm · Chọn ngày để kiểm tra phòng trống"}
         </span>

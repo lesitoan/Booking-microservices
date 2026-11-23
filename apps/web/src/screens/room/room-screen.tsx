@@ -8,13 +8,17 @@ import {
 } from "@/features/catalog/api/catalog-api";
 import { RoomPhoto } from "@/features/catalog/components/room-photo";
 import { QuotePanel } from "@/features/catalog/components/quote-panel";
-import { parseStay } from "@/features/catalog/lib/stay-search";
+import {
+  parseRoomFilters,
+  roomFilterParams,
+} from "@/features/catalog/lib/stay-search";
 import { Loading, QueryError } from "@/components/feedback/query-state";
 import { Badge } from "@/components/ui/badge";
 import { money } from "@/lib/format";
 export function RoomScreen({ id }: { id: string }) {
   const params = useSearchParams();
-  const stay = parseStay(params);
+  const { filters } = parseRoomFilters(params);
+  const query = roomFilterParams(filters).toString();
   const room = useRoomQuery(id);
   const property = usePropertyQuery();
   if (room.isLoading) return <Loading />;
@@ -28,7 +32,7 @@ export function RoomScreen({ id }: { id: string }) {
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
       <Link
-        href={"/?" + params.toString()}
+        href={"/" + (query ? "?" + query : "") + "#phong-nghi"}
         className="inline-flex min-h-11 items-center gap-2 text-sm text-muted"
       >
         <ArrowLeft size={16} aria-hidden />
@@ -71,8 +75,9 @@ export function RoomScreen({ id }: { id: string }) {
         </section>
         <aside className="min-w-0">
           <QuotePanel
+            key={value.id + ":" + query}
             room={value}
-            initialStay={stay.success ? stay.data : undefined}
+            initialFilters={filters}
             acceptingBookings={property.data?.acceptingBookings ?? false}
           />
         </aside>

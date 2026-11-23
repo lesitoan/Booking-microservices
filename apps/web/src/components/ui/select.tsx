@@ -8,6 +8,7 @@ export function Select({
   onValueChange,
   options,
   label,
+  placeholder,
   id,
   disabled,
 }: {
@@ -15,6 +16,7 @@ export function Select({
   onValueChange: (value: string) => void;
   options: { value: string; label: string }[];
   label: string;
+  placeholder?: string;
   id?: string;
   disabled?: boolean;
 }) {
@@ -29,7 +31,7 @@ export function Select({
         aria-label={label}
         className={cn(inputClass, "flex items-center justify-between gap-2")}
       >
-        <SelectPrimitive.Value />
+        <SelectPrimitive.Value placeholder={placeholder} />
         <ChevronDown size={16} aria-hidden />
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
