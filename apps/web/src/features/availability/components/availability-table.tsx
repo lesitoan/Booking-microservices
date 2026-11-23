@@ -7,7 +7,11 @@ import { Users } from "lucide-react";
 import type { AvailabilityCalendar } from "../api/availability-api";
 import { stayParams } from "@/features/catalog/lib/stay-search";
 import { cn } from "@/lib/cn";
-const labels = { AVAILABLE: "Còn trống", HELD: "Đang giữ", BOOKED: "Đã đặt" };
+const labels = {
+  AVAILABLE: "Còn trống",
+  HELD: "Khách đang đặt",
+  BOOKED: "Đã đặt",
+};
 export function AvailabilityTable({
   calendar,
 }: {

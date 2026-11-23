@@ -78,7 +78,7 @@ export function HomeAvailability() {
         </span>
         <span className="flex items-center gap-2">
           <span className="size-3 rounded-sm border border-warning/25 bg-warning-bg" />
-          Đang giữ
+          Khách đang đặt
         </span>
         <span className="flex items-center gap-2">
           <span className="size-3 rounded-sm bg-background" />
