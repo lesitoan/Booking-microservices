@@ -5,10 +5,8 @@ import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 export function MobileNavigation({
   links,
-  authenticated,
 }: {
   links: readonly { href: string; label: string }[];
-  authenticated: boolean;
 }) {
   return (
     <div className="lg:hidden">
@@ -28,15 +26,7 @@ export function MobileNavigation({
               aria-label="Điều hướng trên điện thoại"
               className="flex flex-col"
             >
-              {[
-                ...links,
-                {
-                  href: authenticated ? "/bookings" : "/login",
-                  label: authenticated
-                    ? "Đặt phòng của tôi"
-                    : "Đăng nhập / Đăng ký",
-                },
-              ].map((link) => (
+              {links.map((link) => (
                 <Popover.Close key={link.href} asChild>
                   <Link
                     href={link.href}

@@ -65,7 +65,11 @@ export function useAuthForm(mode: "login" | "register") {
           password: values.password,
         }).unwrap();
         dispatch(sessionReceived(response.data));
-        router.replace(returnTo);
+        router.replace(
+          response.data.user.role === "ADMIN" && !params.has("returnTo")
+            ? "/admin"
+            : returnTo,
+        );
       }
     } catch {
       /* Mutation state owns the error; preserve form input. */

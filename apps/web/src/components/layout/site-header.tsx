@@ -17,6 +17,12 @@ const links = [
 export function SiteHeader() {
   const auth = useAuth();
   const path = usePathname();
+  const account =
+    auth.user?.role === "ADMIN"
+      ? { href: "/admin", label: "Quản trị" }
+      : auth.user
+        ? { href: "/bookings", label: "Đặt phòng của tôi" }
+        : { href: "/login", label: "Đăng nhập / Đăng ký" };
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-border-strong bg-surface">
@@ -43,13 +49,13 @@ export function SiteHeader() {
             {auth.user ? (
               <>
                 <Link
-                  href="/bookings"
+                  href={account.href}
                   className={cn(
                     buttonVariants({ variant: "ghost" }),
                     "hidden lg:inline-flex",
                   )}
                 >
-                  Đặt phòng của tôi <ArrowUpRight aria-hidden size={16} />
+                  {account.label} <ArrowUpRight aria-hidden size={16} />
                 </Link>
                 <Button
                   aria-label="Đăng xuất"
@@ -69,7 +75,7 @@ export function SiteHeader() {
                 Đăng nhập
               </Link>
             )}
-            <MobileNavigation links={links} authenticated={!!auth.user} />
+            <MobileNavigation links={[...links, account]} />
           </div>
         </div>
       </header>

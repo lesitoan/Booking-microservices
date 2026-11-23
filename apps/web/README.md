@@ -12,7 +12,9 @@ if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm run dev
 ```
 
-Mở http://localhost:3001. Desktop hiển thị 4 thẻ phòng/hàng, tablet 2 và điện thoại 1. Danh sách ban đầu tải 4 phòng, mỗi lần bấm “Xem thêm” tải tiếp 4 phòng; tự ẩn khi hết. Clone mới chỉ có 2 phòng seed, chưa có ảnh. Môi trường dev của máy demo có 10 phòng (8 phòng có ảnh được thêm qua cập nhật dữ liệu, không phải seed trong Git); phòng thiếu ảnh vẫn có placeholder rõ nhãn. Trang /design-system xem Button, Input, Select, DateRangePicker, Dialog và trạng thái API thật. Customer đã có tìm phòng, chi tiết, đăng ký/đăng nhập, báo giá, giữ/hủy phòng, lịch sử và UI thanh toán nối API. Admin chưa triển khai trong mốc này.
+Mở http://localhost:3001. Desktop hiển thị 4 thẻ phòng/hàng, tablet 2 và điện thoại 1. Danh sách ban đầu tải 4 phòng, mỗi lần bấm “Xem thêm” tải tiếp 4 phòng; tự ẩn khi hết. Clone mới chỉ có 2 phòng seed, chưa có ảnh. Môi trường dev của máy demo có 10 phòng (8 phòng có ảnh được thêm qua cập nhật dữ liệu, không phải seed trong Git); phòng thiếu ảnh vẫn có placeholder rõ nhãn. Trang /design-system xem Button, Input, Select, DateRangePicker, Dialog và trạng thái API thật. Customer đã có tìm phòng, chi tiết, đăng ký/đăng nhập, báo giá, giữ/hủy phòng, lịch sử và UI thanh toán nối API.
+
+Đăng nhập bằng tài khoản có vai trò ADMIN để mở http://localhost:3001/admin. Khu quản trị gồm tổng quan, phòng và giá theo ngày, lịch phòng, tiến trình đặt phòng, đối soát, hoàn tiền và cài đặt cơ sở. Nếu chưa có tài khoản quản trị, xem cách tạo tài khoản trong [SETUP](../../docs/SETUP.md).
 
 API_GATEWAY_URL là địa chỉ Gateway phía Next server, mặc định http://127.0.0.1:18080. Để NEXT_PUBLIC_API_ORIGIN trống khi dùng proxy cùng origin /api/v1; trình duyệt không cần biết cổng backend. Identity và Gateway local phải cho phép CORS_ORIGINS chứa http://localhost:3001 và http://127.0.0.1:3001 để refresh/logout kiểm tra Origin. Không đưa secret backend vào biến NEXT_PUBLIC_.
 
@@ -20,7 +22,7 @@ API_GATEWAY_URL là địa chỉ Gateway phía Next server, mặc định http:/
 
 - src/app: routing, layout, metadata và error boundary.
 - src/screens: ghép component của từng màn.
-- src/features: auth, catalog, availability, bookings, payments; endpoint và model theo tính năng.
+- src/features: auth, catalog, availability, bookings, payments và admin; endpoint và model theo tính năng.
 - src/store: store theo Provider, typed hooks và RTK Query base API.
 - src/components/ui, components/form, components/feedback: bộ UI dùng chung.
 - src/hooks, lib: logic tái sử dụng, định dạng, cấu hình ngày, lỗi API.
