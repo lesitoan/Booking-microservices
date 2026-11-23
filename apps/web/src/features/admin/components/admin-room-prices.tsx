@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-range-picker";
 import { ApiError } from "@/components/feedback/api-error";
 import { todayInProperty } from "@/features/catalog/lib/stay-search";
 import { dateLabel, money } from "@/lib/format";
@@ -76,24 +77,22 @@ export function RoomPrices({ room }: { room: VersionedRoom }) {
     <div className="space-y-4">
       <form className="flex flex-wrap items-end gap-3" onSubmit={showRange}>
         <Field label="Từ ngày">
-          <Input
-            type="date"
-            required
+          <DatePicker
+            label="Từ ngày"
             value={draft.fromDate}
             disabled={mutation.isLoading}
-            onChange={(event) => changeDate("fromDate", event.target.value)}
+            onChange={(value) => changeDate("fromDate", value)}
           />
         </Field>
         <Field label="Đến ngày (không tính đêm này)">
-          <Input
-            type="date"
-            required
+          <DatePicker
+            label="Đến ngày (không tính đêm này)"
             value={draft.toDate}
             disabled={mutation.isLoading}
-            onChange={(event) => changeDate("toDate", event.target.value)}
+            onChange={(value) => changeDate("toDate", value)}
           />
         </Field>
-        <Button type="submit" disabled={mutation.isLoading}>
+        <Button className="ml-auto" type="submit" disabled={mutation.isLoading}>
           Xem giá
         </Button>
       </form>
@@ -151,42 +150,50 @@ export function RoomPrices({ room }: { room: VersionedRoom }) {
                   onChange={(event) => setAmount(event.target.value)}
                 />
               </Field>
-              <Button
-                type="submit"
-                variant="primary"
-                loading={mutation.isLoading && !clearing}
-                disabled={pendingDates || clearing}
-              >
-                Lưu giá
-              </Button>
-              <Button
-                variant="danger"
-                disabled={
-                  pendingDates || !prices.overrides.length || mutation.isLoading
-                }
-                onClick={() => setClearing(true)}
-              >
-                Xóa giá riêng
-              </Button>
+              <div className="ml-auto flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="danger"
+                  disabled={
+                    pendingDates ||
+                    !prices.overrides.length ||
+                    mutation.isLoading
+                  }
+                  onClick={() => setClearing(true)}
+                >
+                  Xóa giá riêng
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={mutation.isLoading && !clearing}
+                  disabled={pendingDates || clearing}
+                >
+                  Lưu giá
+                </Button>
+              </div>
             </form>
             {clearing && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warning-bg p-3 text-sm text-warning">
-                <span>Đưa các đêm trong khoảng đang xem về giá cơ sở?</span>
-                <Button
-                  size="sm"
-                  onClick={() => setClearing(false)}
-                  disabled={mutation.isLoading}
-                >
-                  Giữ lại
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  loading={mutation.isLoading}
-                  onClick={() => void update(prices.version)}
-                >
-                  Xác nhận xóa
-                </Button>
+                <span className="mr-auto">
+                  Đưa các đêm trong khoảng đang xem về giá cơ sở?
+                </span>
+                <div className="ml-auto flex flex-wrap justify-end gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => setClearing(false)}
+                    disabled={mutation.isLoading}
+                  >
+                    Giữ lại
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    loading={mutation.isLoading}
+                    onClick={() => void update(prices.version)}
+                  >
+                    Xác nhận xóa
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -194,9 +201,11 @@ export function RoomPrices({ room }: { room: VersionedRoom }) {
       </AdminData>
       <ApiError error={mutation.error} />
       {mutation.error ? (
-        <Button size="sm" onClick={() => void query.refetch()}>
-          Tải lại bảng giá
-        </Button>
+        <div className="flex justify-end">
+          <Button size="sm" onClick={() => void query.refetch()}>
+            Tải lại bảng giá
+          </Button>
+        </div>
       ) : null}
       {notice && <Feedback>{notice}</Feedback>}
     </div>

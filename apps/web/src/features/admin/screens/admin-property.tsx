@@ -4,6 +4,7 @@ import { ApiError } from "@/components/feedback/api-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
 import {
   useAdminPropertyQuery,
@@ -110,15 +111,12 @@ function PropertyForm({
             />
           </Field>
         </div>
-        <label className="flex min-h-9 w-fit items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            name="acceptingBookings"
-            defaultChecked={property.acceptingBookings}
-          />
+        <Checkbox
+          name="acceptingBookings"
+          defaultChecked={property.acceptingBookings}
+        >
           Nhận đặt phòng mới
-        </label>
+        </Checkbox>
       </fieldset>
       {validation && (
         <p role="alert" className="text-sm text-danger">
@@ -126,13 +124,13 @@ function PropertyForm({
         </p>
       )}
       <ApiError error={mutation.error} />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" loading={mutation.isLoading}>
-          Lưu cài đặt
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2">
         {mutation.error ? (
           <Button onClick={() => void reload()}>Tải lại thông tin</Button>
         ) : null}
+        <Button type="submit" variant="primary" loading={mutation.isLoading}>
+          Lưu cài đặt
+        </Button>
       </div>
     </form>
   );
@@ -147,7 +145,7 @@ export function AdminProperty() {
         title="Cài đặt cơ sở"
         description="Cập nhật hồ sơ cơ sở và trạng thái nhận đặt phòng."
       />
-      <Card className="max-w-3xl space-y-4 border-[#dfe7f3]">
+      <Card className="space-y-4 border-[#dfe7f3]">
         {saved && <Feedback>Đã lưu cài đặt cơ sở.</Feedback>}
         <AdminData
           data={query.currentData}

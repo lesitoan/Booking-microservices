@@ -21,7 +21,7 @@ export function AdminHeading({
           <p className="mt-2 text-sm text-muted">{description}</p>
         )}
       </div>
-      {action}
+      {action && <div className="ml-auto">{action}</div>}
     </header>
   );
 }
@@ -65,7 +65,11 @@ export function AdminTable({
         <thead className="bg-[#edf2fa] text-xs font-semibold whitespace-nowrap text-[#3b506f]">
           <tr>
             {columns.map((column) => (
-              <th scope="col" key={column}>
+              <th
+                scope="col"
+                key={column}
+                className={column === "Thao tác" ? "text-right" : undefined}
+              >
                 {column}
               </th>
             ))}
@@ -122,6 +126,11 @@ const labels: Record<
   AVAILABLE: ["Còn trống", "neutral"],
   RELEASED: ["Đã giải phóng", "neutral"],
   EXPIRED: ["Đã hết hạn", "neutral"],
+  CLOSED: ["Đã đóng", "neutral"],
+  WAIT_CLOSE: ["Chờ đóng lượt giữ và thanh toán", "warning"],
+  REFUND_PENDING: ["Đang hoàn tiền", "warning"],
+  MANUAL_REVIEW: ["Cần kiểm tra thủ công", "warning"],
+  TERMINAL_REVIEW: ["Hoàn tiền thất bại, cần kiểm tra", "danger"],
   INTENT_STORED: ["Đã tiếp nhận", "info"],
   SUBMITTING: ["Đang gửi yêu cầu", "info"],
   PENDING: ["Chờ kết quả", "warning"],
@@ -130,17 +139,23 @@ const labels: Record<
   FAILED: ["Thất bại", "danger"],
   REJECTED: ["Bị từ chối", "danger"],
   OPEN: ["Cần kiểm tra", "warning"],
+  RESOLVED: ["Đã xử lý", "success"],
   MAPPED: ["Đã đối chiếu", "success"],
   WEBHOOK_ONLY: ["Có webhook", "info"],
   ID_MAPPING_REVIEW: ["Cần xác minh giao dịch", "warning"],
   ALLOCATED: ["Đã ghi nhận thanh toán", "success"],
 };
 
-export const statusLabel = (state: string) => labels[state]?.[0] ?? state;
+export const statusLabel = (state: string) =>
+  labels[state]?.[0] ?? "Trạng thái chưa được phân loại";
 
 export function AdminStatus({ state }: { state: string }) {
   return (
-    <Badge tone={labels[state]?.[1]} className="whitespace-nowrap">
+    <Badge
+      tone={labels[state]?.[1]}
+      title={labels[state] ? undefined : state}
+      className="whitespace-nowrap"
+    >
       {statusLabel(state)}
     </Badge>
   );
@@ -156,7 +171,42 @@ const reasons: Record<string, string> = {
   WRONG_BANK: "Sai ngân hàng",
   CONFIRM_REJECTED: "Xác nhận phòng bị từ chối",
   HOLD_EXPIRED: "Quá hạn giữ phòng",
+  HOLD_RESULT_TIMEOUT: "Quá thời gian chờ kết quả giữ phòng",
+  REFUND_FINAL_FAILURE: "Hoàn tiền thất bại",
+  REFUND_UNCERTAIN: "Chưa xác định được kết quả hoàn tiền",
+  OUTGOING_IGNORED: "Giao dịch tiền ra không dùng để xác nhận đặt phòng",
+  CUSTOMER_CANCELLED: "Khách đã hủy yêu cầu",
+  QUOTE_SNAPSHOT_MISMATCH: "Thông tin giữ phòng không khớp báo giá",
+  INTENT_CLOSED: "Yêu cầu giữ phòng đã đóng",
+  QUOTE_EXPIRED: "Báo giá đã hết hạn",
+  QUOTE_ALREADY_USED: "Báo giá đã được sử dụng",
+  ROOM_INACTIVE: "Phòng đã ngừng nhận đặt",
+  ROOM_UNAVAILABLE: "Phòng không còn trống",
+  PROPERTY_NOT_ACCEPTING_BOOKINGS: "Cơ sở đang tạm ngừng nhận đặt phòng",
+  CAPACITY_EXCEEDED: "Vượt sức chứa của phòng",
+  RESERVATION_NOT_FOUND: "Không tìm thấy lượt giữ phòng",
+  NOT_RELEASABLE_CONFIRMED: "Không thể giải phóng phòng đã xác nhận",
+  DEADLINE_EXPIRED: "Đã quá hạn xử lý",
+  INVALID_PAYMENT_PROOF: "Thông tin thanh toán không khớp",
+  PAYMENT_DECLINED: "Thanh toán bị từ chối",
+  ATTEMPT_CLOSED: "Lượt thanh toán đã đóng",
+  INVALID_SNAPSHOT: "Thông tin thanh toán không hợp lệ",
+  RECEIPT_MAPPING_REQUIRED: "Cần đối soát giao dịch gốc",
+  PROVIDER_TIMEOUT: "SePay phản hồi quá thời gian chờ",
+  PROVIDER_UNKNOWN: "Chưa xác định được lỗi từ SePay",
+  REFUND_SCHEMA_MISMATCH: "Phản hồi hoàn tiền từ SePay không hợp lệ",
+  UNSUPPORTED_BANK: "Ngân hàng chưa hỗ trợ hoàn tiền",
+  UNSUPPORTED_CURRENCY: "Đơn vị tiền tệ chưa được hỗ trợ",
+  NOT_AVAILABLE: "Tài khoản chưa được bật tính năng hoàn tiền",
+  NOT_REFUNDABLE: "Giao dịch không đủ điều kiện hoàn tiền",
+  ALREADY_REFUNDED: "Giao dịch đã được hoàn tiền",
+  NO_ORIGINAL_TRANSACTION: "Không tìm thấy giao dịch gốc",
+  UNSUPPORTED_AMOUNT_PRECISION: "Số tiền hoàn không hợp lệ",
 };
-export const reasonLabel = (reason: string | null) =>
-  reason ? (reasons[reason] ?? reason) : "—";
+export const reasonLabel = (reason: string | null) => {
+  if (!reason) return "—";
+  if (/^PROVIDER_HTTP_\d{3}$/.test(reason))
+    return "SePay trả lỗi HTTP " + reason.slice(-3);
+  return reasons[reason] ?? labels[reason]?.[0] ?? "Lý do chưa được phân loại";
+};
 export const shortId = (id: string) => id.slice(0, 8).toUpperCase();

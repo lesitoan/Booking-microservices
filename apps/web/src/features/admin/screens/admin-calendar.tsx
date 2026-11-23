@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-range-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -115,13 +115,9 @@ export function AdminCalendar() {
       <Card className="space-y-4 border-[#dfe7f3]">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <Field label="Từ ngày">
-            <Input
-              type="date"
-              value={fromDate}
-              onChange={(event) => showDate(event.target.value)}
-            />
+            <DatePicker label="Từ ngày" value={fromDate} onChange={showDate} />
           </Field>
-          <div className="flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Button
               size="icon"
               aria-label="Tuần trước"

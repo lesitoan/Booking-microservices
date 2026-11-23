@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { StoreProvider } from "@/store/store-provider";
 import "./globals.css";
 import { SiteShell } from "@/components/layout/site-shell";
+import { Scrollbars } from "@/components/layout/scrollbars";
 export const metadata: Metadata = {
   icons: { icon: "data:," },
   title: {
@@ -17,6 +18,7 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body>
+        <Scrollbars />
         <StoreProvider>
           <SiteShell>{children}</SiteShell>
         </StoreProvider>

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
 import { money } from "@/lib/format";
@@ -55,18 +56,15 @@ export function AdminRooms() {
         }
       />
       <Card className="space-y-4 border-[#dfe7f3]">
-        <label className="flex min-h-9 w-fit items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={includeArchived}
-            onChange={(event) => {
-              setIncludeArchived(event.target.checked);
-              setPage(1);
-            }}
-          />
+        <Checkbox
+          checked={includeArchived}
+          onChange={(event) => {
+            setIncludeArchived(event.target.checked);
+            setPage(1);
+          }}
+        >
           Hiện cả phòng đã lưu trữ
-        </label>
+        </Checkbox>
         {notice && <Feedback>{notice}</Feedback>}
         <AdminData
           data={query.currentData}
@@ -108,7 +106,7 @@ export function AdminRooms() {
                         </Badge>
                       </td>
                       <td>
-                        <div className="flex flex-wrap gap-1.5 whitespace-nowrap">
+                        <div className="flex flex-wrap justify-end gap-1.5 whitespace-nowrap">
                           <Button
                             size="sm"
                             onClick={() => {
@@ -154,9 +152,11 @@ export function AdminRooms() {
               <div className="space-y-3 py-3 text-sm text-muted">
                 Chưa có phòng trên trang này.
                 {page > 1 && (
-                  <Button onClick={() => setPage(page - 1)}>
-                    Về trang trước
-                  </Button>
+                  <div className="flex justify-end">
+                    <Button onClick={() => setPage(page - 1)}>
+                      Về trang trước
+                    </Button>
+                  </div>
                 )}
               </div>
             )

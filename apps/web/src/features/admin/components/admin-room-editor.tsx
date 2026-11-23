@@ -133,9 +133,11 @@ export function RoomEditor({
         </p>
       )}
       <ApiError error={error} />
-      <Button type="submit" variant="primary" loading={busy}>
-        {room ? "Lưu thông tin" : "Tạo phòng"}
-      </Button>
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" loading={busy}>
+          {room ? "Lưu thông tin" : "Tạo phòng"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -171,9 +173,11 @@ export function ArchiveRoom({
   return (
     <div className="space-y-3">
       <ApiError error={error} />
-      <Button variant="danger" loading={busy} onClick={() => void submit()}>
-        Xác nhận lưu trữ
-      </Button>
+      <div className="flex justify-end">
+        <Button variant="danger" loading={busy} onClick={() => void submit()}>
+          Xác nhận lưu trữ
+        </Button>
+      </div>
     </div>
   );
 }

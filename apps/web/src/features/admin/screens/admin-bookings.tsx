@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { inputClass } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Pagination } from "@/components/ui/pagination";
 import { useBookingQuery } from "@/features/bookings/api/bookings-api";
 import { BookingSummary } from "@/features/bookings/components/booking-summary";
@@ -29,7 +29,6 @@ import {
 import { ReasonAction } from "../components/reason-action";
 
 const sagaStates = [
-  "",
   "NEEDS_ATTENTION",
   "WAIT_HOLD",
   "WAIT_CUSTOMER_PAYMENT",
@@ -41,6 +40,10 @@ const sagaStates = [
   "COMPENSATED",
   "FAILED",
 ] as const;
+const sagaOptions = [
+  { value: "all", label: "Tất cả" },
+  ...sagaStates.map((value) => ({ value, label: statusLabel(value) })),
+];
 const recoverable = new Set<string>([
   "WAIT_HOLD",
   "WAIT_PAYMENT",
@@ -55,13 +58,26 @@ const stepNames: Record<string, string> = {
   "RoomHoldRejected.v1": "Từ chối giữ phòng",
   "PreparePayment.v1": "Chuẩn bị thanh toán",
   "PaymentReady.v1": "Đã có hướng dẫn thanh toán",
+  "PaymentPreparationRejected.v1": "Không thể chuẩn bị thanh toán",
+  "PaymentAttemptClosed.v1": "Đã đóng lượt thanh toán",
   "PaymentSucceeded.v1": "Đã nhận tiền",
+  "PaymentDeclined.v1": "Thanh toán bị từ chối",
   "ConfirmReservation.v1": "Yêu cầu xác nhận phòng",
   "ReservationConfirmed.v1": "Đã xác nhận phòng",
+  "ReservationConfirmationRejected.v1": "Xác nhận phòng bị từ chối",
   "ReleaseReservation.v1": "Yêu cầu giải phóng phòng",
   "ReservationClosed.v1": "Đã đóng lượt giữ",
+  "ReservationReleaseRejected.v1": "Giải phóng phòng bị từ chối",
+  "ReservationExpired.v1": "Lượt giữ phòng hết hạn",
+  "ClosePaymentAttempt.v1": "Yêu cầu đóng lượt thanh toán",
+  "ReceiptRequiresRefund.v1": "Giao dịch cần hoàn tiền",
+  "ReceiptReviewOpened.v1": "Giao dịch cần kiểm tra",
   "RefundReceipt.v1": "Yêu cầu hoàn tiền",
   "RefundSucceeded.v1": "Đã hoàn tiền",
+  "RefundPending.v1": "Đang chờ kết quả hoàn tiền",
+  "RefundRequiresAttention.v1": "Hoàn tiền cần kiểm tra",
+  CUSTOMER_CANCELLED: "Khách đã hủy yêu cầu",
+  INVENTORY_CONFIRM_RECONCILED: "Đã đối chiếu xác nhận phòng",
   ADMIN_RECOVER: "Quản trị viên yêu cầu phục hồi",
 };
 
@@ -78,22 +94,18 @@ export function AdminBookings() {
       <Card className="space-y-4 border-[#dfe7f3]">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <Field label="Trạng thái Saga">
-            <select
-              className={inputClass}
-              value={state ?? ""}
-              onChange={(event) => {
-                setState((event.target.value || undefined) as SagaFilter);
+            <Select
+              label="Trạng thái Saga"
+              value={state ?? "all"}
+              onValueChange={(value) => {
+                setState(sagaStates.find((state) => state === value));
                 setPage(1);
               }}
-            >
-              {sagaStates.map((value) => (
-                <option key={value} value={value}>
-                  {value ? statusLabel(value) : "Tất cả"}
-                </option>
-              ))}
-            </select>
+              options={sagaOptions}
+            />
           </Field>
           <Button
+            className="ml-auto"
             loading={query.isFetching}
             onClick={() => void query.refetch()}
           >
@@ -272,8 +284,12 @@ export function AdminSagaDetail({ id }: { id: string }) {
                         aria-hidden
                       />
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span className="text-sm font-medium">
-                          {stepNames[step.kind] ?? step.kind}
+                        <span
+                          className="text-sm font-medium"
+                          title={stepNames[step.kind] ? undefined : step.kind}
+                        >
+                          {stepNames[step.kind] ??
+                            "Bước xử lý chưa được phân loại"}
                         </span>
                         <span className="text-xs leading-5 text-muted">
                           {instantLabel(step.recordedAt)}
@@ -318,7 +334,7 @@ export function AdminBookingDetail({ id }: { id: string }) {
           <div className="grid max-w-4xl gap-4 lg:grid-cols-2">
             <Card className="space-y-3 text-sm">
               <h2 className="text-lg font-semibold">
-                {bookingLabels[booking.state] ?? booking.state}
+                {bookingLabels[booking.state] ?? statusLabel(booking.state)}
               </h2>
               <p className="font-mono text-xs break-all text-muted">{id}</p>
               <p>Ngày tạo {instantLabel(booking.createdAt)}</p>

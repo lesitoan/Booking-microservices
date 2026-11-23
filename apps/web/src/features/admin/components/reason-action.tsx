@@ -49,15 +49,17 @@ export function ReasonAction({
 
   return (
     <div className="space-y-2">
-      <Button
-        variant={danger ? "danger" : "outline"}
-        onClick={() => {
-          setDone(false);
-          setOpen(true);
-        }}
-      >
-        {label}
-      </Button>
+      <div className="flex justify-end">
+        <Button
+          variant={danger ? "danger" : "outline"}
+          onClick={() => {
+            setDone(false);
+            setOpen(true);
+          }}
+        >
+          {label}
+        </Button>
+      </div>
       {done && <Feedback>{success}</Feedback>}
       <Dialog
         open={open}

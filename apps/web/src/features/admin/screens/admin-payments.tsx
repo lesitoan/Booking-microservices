@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { inputClass } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Pagination } from "@/components/ui/pagination";
 import { instantLabel, money } from "@/lib/format";
 import {
@@ -61,20 +61,17 @@ function PaymentFilters({
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">
       <Field label="Trạng thái">
-        <select
-          className={inputClass}
-          value={state}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">Tất cả</option>
-          {states.map((value) => (
-            <option value={value} key={value}>
-              {statusLabel(value)}
-            </option>
-          ))}
-        </select>
+        <Select
+          label="Trạng thái"
+          value={state || "all"}
+          onValueChange={(value) => onChange(value === "all" ? "" : value)}
+          options={[
+            { value: "all", label: "Tất cả" },
+            ...states.map((value) => ({ value, label: statusLabel(value) })),
+          ]}
+        />
       </Field>
-      <Button loading={busy} onClick={() => void reload()}>
+      <Button className="ml-auto" loading={busy} onClick={() => void reload()}>
         <RefreshCw aria-hidden />
         Tải lại
       </Button>
@@ -245,7 +242,10 @@ export function AdminPayments({ view }: { view: "reviews" | "refunds" }) {
         description="Kiểm tra giao dịch, đối soát và theo dõi hoàn tiền."
         action={<ReconcileAction />}
       />
-      <nav aria-label="Mục thanh toán" className="mb-4 flex flex-wrap gap-2">
+      <nav
+        aria-label="Mục thanh toán"
+        className="mb-4 flex flex-wrap justify-end gap-2"
+      >
         <Button asChild variant={view === "reviews" ? "primary" : "outline"}>
           <Link
             href="/admin/payments"
@@ -356,36 +356,40 @@ export function AdminReceiptDetail({ id }: { id: string }) {
               </Card>
               <Card className="space-y-4 border-[#dfe7f3]">
                 <h2 className="text-lg font-semibold">Xử lý giao dịch</h2>
-                <ReconcileAction receiptId={receipt.receiptId} />
-                {receipt.refund ? (
-                  <Link
-                    href={"/admin/payments/refunds/" + receipt.refund.refundId}
-                    className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-                  >
-                    Xem yêu cầu hoàn tiền{" "}
-                    <AdminStatus state={receipt.refund.state} />
-                  </Link>
-                ) : refundable ? (
-                  <ReasonAction
-                    scope={"admin:refund:" + receipt.receiptId}
-                    label="Yêu cầu hoàn tiền"
-                    description={
-                      "Gửi yêu cầu hoàn toàn bộ " +
-                      money(receipt.amount) +
-                      " cho giao dịch này."
-                    }
-                    success="Đã tiếp nhận yêu cầu hoàn tiền."
-                    danger
-                    onSubmit={(reason, key) =>
-                      refund({ id, reason, key }).unwrap()
-                    }
-                  />
-                ) : (
-                  <p className="text-sm text-muted">
-                    Giao dịch này chưa đủ điều kiện hoàn trực tiếp trên trang
-                    quản trị.
-                  </p>
-                )}
+                <div className="space-y-3 text-right">
+                  <ReconcileAction receiptId={receipt.receiptId} />
+                  {receipt.refund ? (
+                    <Link
+                      href={
+                        "/admin/payments/refunds/" + receipt.refund.refundId
+                      }
+                      className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+                    >
+                      Xem yêu cầu hoàn tiền{" "}
+                      <AdminStatus state={receipt.refund.state} />
+                    </Link>
+                  ) : refundable ? (
+                    <ReasonAction
+                      scope={"admin:refund:" + receipt.receiptId}
+                      label="Yêu cầu hoàn tiền"
+                      description={
+                        "Gửi yêu cầu hoàn toàn bộ " +
+                        money(receipt.amount) +
+                        " cho giao dịch này."
+                      }
+                      success="Đã tiếp nhận yêu cầu hoàn tiền."
+                      danger
+                      onSubmit={(reason, key) =>
+                        refund({ id, reason, key }).unwrap()
+                      }
+                    />
+                  ) : (
+                    <p className="text-left text-sm text-muted">
+                      Giao dịch này chưa đủ điều kiện hoàn trực tiếp trên trang
+                      quản trị.
+                    </p>
+                  )}
+                </div>
               </Card>
             </div>
           );
@@ -421,6 +425,7 @@ function RefundLookupField({
             <code className="text-sm break-all select-all">{value}</code>
             <Button
               size="sm"
+              className="ml-auto"
               aria-label={"Sao chép " + name}
               onClick={() => void copy()}
             >
@@ -496,7 +501,7 @@ export function AdminRefundDetail({ id }: { id: string }) {
             </div>
             {refund.lastError && (
               <p className="text-sm text-warning">
-                Lỗi gần nhất {refund.lastError}
+                Lỗi gần nhất: {reasonLabel(refund.lastError)}
               </p>
             )}
             <div className="flex flex-wrap gap-3">
