@@ -62,7 +62,7 @@ Nhánh lỗi:
 - Giá không nguyên, âm, vượt ngưỡng hoặc date range sai → 422; không ghi một phần batch.
 - Xóa override → giá của đêm đó quay về basePrice, không xóa nightly snapshot của quote/booking cũ.
 - Archive khi có hold còn hạn hoặc confirmed chưa kết thúc → 409 ACTIVE_RESERVATIONS_EXIST; giữ dữ liệu nguyên.
-- PATCH không được nhận active/status để bỏ qua guard archive; không có chức năng khôi phục phòng archived trong P0.
+- PATCH phòng chỉ cập nhật thông tin. Admin dùng thao tác Tắt hoặc Bật để thay đổi trạng thái. Bật lại phòng giữ nguyên mã phòng, giá và lịch sử đặt.
 - Hai phiên Admin cùng sửa room dùng If-Match; trả 409 VERSION_CONFLICT nếu bản UI cũ, không lost update.
 - Admin tắt `acceptingBookings` → chặn quote/hold mới, không hủy hoặc chặn confirm hold hợp lệ đã có. Hồ sơ cơ sở không có thao tác archive/xóa/tạo thêm.
 

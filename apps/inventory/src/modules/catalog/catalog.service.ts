@@ -59,17 +59,20 @@ export class CatalogService {
   editRoom(id: string, input: z.infer<typeof updateRoom>, version: number) {
     return this.catalog.editRoom(id, input, version);
   }
-  archive(id: string, version: number, context: MutationContext) {
+  setRoomActive(id: string, version: number, active: boolean, context: MutationContext) {
     return transaction(this.catalog.pool, (db) =>
       idempotent(
         db,
         {
           ...context,
-          operation: 'admin.archiveRoom',
+          operation: active ? 'admin.restoreRoom' : 'admin.archiveRoom',
           resource: id,
         },
         { version },
-        async () => ({ status: 200, data: await this.catalog.archiveRoom(db, id, version) }),
+        async () => ({
+          status: 200,
+          data: await this.catalog.setRoomActive(db, id, version, active),
+        }),
       ),
     );
   }

@@ -55,6 +55,7 @@
 | AT-38 | Refund failed/rejected hoặc lỗi unsupported/not available | Review, lưu code; P0 không tạo ý định/key mới sau FAILED/REJECTED, không REFUNDED giả | BR-33; UC-09/11 |
 | AT-39 | Admin yêu cầu refund receipt đang allocated cho confirmed booking | Receipt allocated bị từ chối; extra receipt chưa allocate đủ điều kiện được hoàn riêng mà booking vẫn confirmed; không release phòng | BR-40/43; UC-11 |
 | AT-40 | Archive room có hold/confirmed tương lai; PATCH active/status; tắt acceptingBookings | Archive 409 khi còn blocker, PATCH không bypass; profile ngừng nhận mới chặn quote/hold mới nhưng confirm hold hợp lệ vẫn được; profile không archive/create/delete | BR-12/41; FR-IV-03/11 |
+| AT-40a | Admin tắt rồi bật lại phòng | Phòng ẩn khỏi danh sách khách khi tắt, xuất hiện lại khi bật, giữ nguyên ID và giá. Request bật lại có Idempotency-Key và If-Match. Gửi lại cùng key trả kết quả cũ | BR-41 |
 | AT-41 | Booking confirmed nhận extra receipt/review | Booking vẫn CONFIRMED; financial issue/recovery tách riêng, không nhả phòng | BR-25/30/40; UC-10 |
 
 ## 3. Các ca chịu lỗi và hợp đồng

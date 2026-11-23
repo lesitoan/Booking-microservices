@@ -77,12 +77,12 @@ const adminCatalogApi = baseApi.injectEndpoints({
       transformResponse: responseData,
       invalidatesTags: (result) => (result ? ["Rooms"] : []),
     }),
-    archiveAdminRoom: build.mutation<
+    setAdminRoomActive: build.mutation<
       VersionedRoom,
-      { id: string; version: number; key: string }
+      { id: string; version: number; active: boolean; key: string }
     >({
-      query: ({ id, version, key }) => ({
-        url: roomUrl(id) + "/archive",
+      query: ({ id, version, active, key }) => ({
+        url: roomUrl(id) + (active ? "/restore" : "/archive"),
         method: "POST",
         body: {},
         headers: { ...versionHeader(version), "Idempotency-Key": key },
@@ -126,7 +126,7 @@ export const {
   useAdminRoomsQuery,
   useCreateAdminRoomMutation,
   useEditAdminRoomMutation,
-  useArchiveAdminRoomMutation,
+  useSetAdminRoomActiveMutation,
   useAdminPricesQuery,
   useUpdateAdminPricesMutation,
   useAdminRoomCalendarQuery,

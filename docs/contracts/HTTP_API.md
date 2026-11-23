@@ -18,13 +18,13 @@ OpenAPI ở Gateway chỉ mô tả API công khai. HTTP nội bộ thuộc spec 
 
 ### 1.1. Idempotency và version
 
-Idempotency-Key bắt buộc cho POST create-booking/pay/cancel, POST tạo/archive room và mọi Admin recovery/refund/reconcile. Key là UUID, tối đa 128 ký tự, không chứa PII. POST quote không yêu cầu/không xử lý Idempotency-Key trong v1: mỗi request hợp lệ có thể tạo quote mới, không cấp phòng. Client gửi trường/header không được hỗ trợ phải được tài liệu OpenAPI mô tả rõ; không dùng quote request làm reservation.
+Idempotency-Key bắt buộc cho POST create-booking/pay/cancel, POST tạo/tắt/bật phòng và mọi Admin recovery/refund/reconcile. Key là UUID, tối đa 128 ký tự, không chứa PII. POST quote không yêu cầu/không xử lý Idempotency-Key trong v1: mỗi request hợp lệ có thể tạo quote mới, không cấp phòng. Client gửi trường/header không được hỗ trợ phải được tài liệu OpenAPI mô tả rõ; không dùng quote request làm reservation.
 
 Scope `(actorId, operationName, resourceId nếu có, key)`; hash canonical validated payload. Claim unique ở DB, không chỉ cache memory. Cùng key/cùng payload đã hoàn tất → replay response HTTP/body ban đầu; client GET statusUrl để đọc state mới. Cùng key/khác payload → 409 IDEMPOTENCY_CONFLICT. Claim đang xử lý → 409 REQUEST_IN_PROGRESS và Retry-After 1 giây; claim lease/recovery tránh treo sau crash.
 
 Không cache lỗi trước commit như quote dependency 503 thành thất bại vĩnh viễn; rollback/giải quyết claim để cùng key retry an toàn. Nếu domain commit đã xảy ra, lưu response hoặc khôi phục response từ operation bền; không tạo domain record lần nữa.
 
-PATCH/PUT/DELETE cập nhật catalog và POST archive gửi header If-Match chứa version hiện tại, ví dụ `"7"`. Thiếu header trả 428 PRECONDITION_REQUIRED; version mismatch trả 409 VERSION_CONFLICT. Không dùng Idempotency-Key thay optimistic concurrency khi hai phiên thực sự sửa cùng tài nguyên.
+PATCH/PUT/DELETE cập nhật catalog và POST archive/restore gửi header If-Match chứa version hiện tại, ví dụ `"7"`. Thiếu header trả 428 PRECONDITION_REQUIRED; version mismatch trả 409 VERSION_CONFLICT. Không dùng Idempotency-Key thay optimistic concurrency khi hai phiên thực sự sửa cùng tài nguyên.
 
 ### 1.2. HTTP status
 
@@ -104,15 +104,16 @@ Ví dụ mô tả schema, không phải quote thật hay deadline đang còn hi�
 | GET `/admin/rooms/{id}` | Admin | Chi tiết phòng kể cả archived, kèm room version và giá cơ sở |
 | POST `/admin/rooms` | Admin + key | Tạo phòng, room code unique toàn hệ thống; không nhận propertyId |
 | PATCH `/admin/rooms/{id}` | Admin + version | Sửa metadata/capacity/basePrice theo policy |
-| POST `/admin/rooms/{id}/archive` | Admin + key/version | Theo BR-41; không hard-delete |
+| POST `/admin/rooms/{id}/archive` | Admin + key/version | Tắt phòng theo BR-41, giữ dữ liệu phòng |
+| POST `/admin/rooms/{id}/restore` | Admin + key/version | Bật lại phòng, giữ nguyên mã phòng, giá và lịch sử đặt |
 | GET `/admin/rooms/{id}/prices` | Admin | fromDate/toDate → base + daily overrides |
 | PUT `/admin/rooms/{id}/prices` | Admin + version | fromDate, toDate, amount → replace override trong range, atomic, ≤90 ngày |
 | DELETE `/admin/rooms/{id}/prices` | Admin + version | fromDate/toDate query → remove overrides trong range, atomic |
 | GET `/admin/rooms/{id}/calendar` | Admin | fromDate/toDate ≤90 ngày → reservation range/status/reference tối thiểu |
 
-Các mutation phòng/giá/archive dùng If-Match của room version; cập nhật thành công trả version mới. Hồ sơ cơ sở dùng profile version riêng. POST tạo room không yêu cầu If-Match vì chưa có resource, nhưng bắt buộc Idempotency-Key.
+Các mutation sửa phòng, chỉnh giá, tắt và bật phòng dùng If-Match của room version. Khi thay đổi dữ liệu, API trả version mới. Hồ sơ cơ sở dùng profile version riêng. POST tạo phòng bắt buộc Idempotency-Key.
 
-PATCH room chỉ sửa code, mô tả, capacity, basePrice, amenities và imageUrls được schema cho phép; không nhận active/status để bỏ qua kiểm tra archive. Phòng mới active; chuyển sang archived chỉ qua endpoint archive có guard BR-41. Khôi phục phòng archived chưa nằm trong P0.
+PATCH phòng chỉ sửa code, mô tả, capacity, basePrice, amenities và imageUrls. Phòng mới có `active=true`. Endpoint archive kiểm tra các lượt giữ và đặt theo BR-41 trước khi đặt `active=false`. Endpoint restore đặt `active=true`. Điều kiện nhận đặt mới của cơ sở vẫn áp dụng sau khi bật lại phòng.
 
 Không có endpoint liệt kê/tạo/xóa nhiều cơ sở. `acceptingBookings=false` chỉ chặn quote/hold mới, vẫn cho confirm hold hợp lệ đã cấp; hồ sơ public vẫn đọc được để hiển thị thông báo ngừng nhận đặt mới.
 

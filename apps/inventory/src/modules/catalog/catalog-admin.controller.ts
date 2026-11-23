@@ -91,7 +91,17 @@ export class CatalogAdminController {
     @Mutation() context: MutationContext,
     @Res() response: Response,
   ): Promise<void> {
-    sendIdempotent(response, await this.catalog.archive(id, ifMatch(request), context));
+    sendIdempotent(response, await this.catalog.setRoomActive(id, ifMatch(request), false, context));
+  }
+  @Post('rooms/:id/restore')
+  async restore(
+    @Param('id', new ContractPipe(uuid)) id: string,
+    @Body(new ContractPipe(emptyBody)) _input: z.infer<typeof emptyBody>,
+    @Req() request: Request,
+    @Mutation() context: MutationContext,
+    @Res() response: Response,
+  ): Promise<void> {
+    sendIdempotent(response, await this.catalog.setRoomActive(id, ifMatch(request), true, context));
   }
   @Get('rooms/:id/prices')
   async prices(

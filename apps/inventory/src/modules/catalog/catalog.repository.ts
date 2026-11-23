@@ -173,20 +173,22 @@ export class CatalogRepository {
     });
   }
 
-  async archiveRoom(db: SqlSession, id: string, version: number): Promise<Room> {
+  async setRoomActive(db: SqlSession, id: string, version: number, active: boolean): Promise<Room> {
     const previous = await room(db, id, true, 'FOR UPDATE');
     guardVersion(previous.version, version);
-    const { now, today } = await databaseTime(db);
-    const { rowCount } = await db.query(
-      "SELECT 1 FROM reservations WHERE room_id=$1 AND ((state='HELD' AND expires_at>$2) OR (state='CONFIRMED' AND check_out>$3)) LIMIT 1",
-      [id, now, today],
-    );
-    if (rowCount)
-      throw new ApiError(409, 'ACTIVE_RESERVATIONS_EXIST', 'Room has an active reservation.');
-    if (previous.active)
-      await ormManager(db)
-        .getRepository(RoomEntity)
-        .update({ id }, { active: false, version: previous.version + 1 });
+    if (!active) {
+      const { now, today } = await databaseTime(db);
+      const { rowCount } = await db.query(
+        "SELECT 1 FROM reservations WHERE room_id=$1 AND ((state='HELD' AND expires_at>$2) OR (state='CONFIRMED' AND check_out>$3)) LIMIT 1",
+        [id, now, today],
+      );
+      if (rowCount)
+        throw new ApiError(409, 'ACTIVE_RESERVATIONS_EXIST', 'Room has an active reservation.');
+    }
+    if (previous.active === active) return previous;
+    await ormManager(db)
+      .getRepository(RoomEntity)
+      .update({ id }, { active, version: previous.version + 1 });
     return room(db, id, true);
   }
 

@@ -79,7 +79,7 @@ const messages_1 = require("../../apps/inventory/dist/contracts/events/messages"
             }
         }
     }
-    strict_1.default.equal(methods.size, 46);
+    strict_1.default.equal(methods.size, 48);
     strict_1.default.equal((0, routes_1.upstreamFor)('POST', '/test/v1/payment/attempts/' + example + '/decline'), undefined);
     strict_1.default.equal((0, routes_1.upstreamFor)('GET', '/webhooks/sepay'), undefined);
 });

@@ -178,12 +178,38 @@ test('Catalog applies version guards and snapshots nightly prices before later c
   });
   assert.equal(deleted.status, 200);
   assert.deepEqual(deleted.body.data.overrides, []);
-  const archived = await request('POST', api + '/admin/rooms/' + roomId + '/archive', {
-    token: admin, headers: { 'If-Match': '"4"', 'Idempotency-Key': randomUUID() },
-  });
+  const repriced = await request('PUT', prices, { token: admin, body: range, headers: { 'If-Match': '"4"' } });
+  assert.equal(repriced.status, 200);
+  const roomPath = api + '/admin/rooms/' + roomId;
+  const changeStatus = (action, { token = admin, version, key = randomUUID() } = {}) =>
+    request('POST', roomPath + '/' + action, {
+      token,
+      headers: { 'Idempotency-Key': key, ...(version === undefined ? {} : { 'If-Match': '"' + version + '"' }) },
+    });
+  const archived = await changeStatus('archive', { version: 5 });
   assert.equal(archived.status, 200);
+  assert.equal(archived.body.data.active, false);
+  assert.equal(archived.body.data.version, 6);
   assert.equal((await request('GET', api + '/rooms/' + roomId)).status, 404);
   assert.equal((await quote(form)).body.error.code, 'ROOM_INACTIVE');
+
+  assert.equal((await changeStatus('restore', { token: customer, version: 6 })).status, 403);
+  assert.equal((await changeStatus('restore')).status, 428);
+  assert.equal((await changeStatus('restore', { version: 5 })).body.error.code, 'VERSION_CONFLICT');
+  const restoreKey = randomUUID();
+  const restored = await changeStatus('restore', { version: 6, key: restoreKey });
+  assert.equal(restored.status, 200);
+  assert.deepEqual(restored.body.data, { ...archived.body.data, active: true, version: 7 });
+  const replay = await changeStatus('restore', { version: 6, key: restoreKey });
+  assert.equal(replay.status, 200);
+  assert.deepEqual(replay.body.data, restored.body.data);
+  const stillActive = await changeStatus('restore', { version: 7 });
+  assert.equal(stillActive.status, 200);
+  assert.deepEqual(stillActive.body.data, restored.body.data);
+  assert.equal((await request('GET', api + '/rooms/' + roomId)).status, 200);
+  const restoredQuote = await quote(form);
+  assert.equal(restoredQuote.status, 201);
+  assert.deepEqual(restoredQuote.body.data.nightlyPrices.map(entry => entry.amount), ['550000', '650000']);
 });
 
 test('Pausing the property prevents new quotes and preserves public metadata', async () => {

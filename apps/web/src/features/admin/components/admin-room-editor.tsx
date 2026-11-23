@@ -5,7 +5,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/components/feedback/api-error";
 import { useIdempotentAction } from "@/hooks/use-idempotent-action";
 import {
-  useArchiveAdminRoomMutation,
+  useSetAdminRoomActiveMutation,
   useCreateAdminRoomMutation,
   useEditAdminRoomMutation,
   type RoomValues,
@@ -142,15 +142,17 @@ export function RoomEditor({
   );
 }
 
-export function ArchiveRoom({
+export function ChangeRoomStatus({
   room,
   onDone,
 }: {
   room: VersionedRoom;
   onDone: (message: string) => void;
 }) {
-  const [archive] = useArchiveAdminRoomMutation();
-  const once = useIdempotentAction("admin:room:archive:" + room.id);
+  const [changeStatus] = useSetAdminRoomActiveMutation();
+  const active = !room.active;
+  const action = active ? "bật" : "tắt";
+  const once = useIdempotentAction("admin:room:status:" + room.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
 
@@ -159,10 +161,15 @@ export function ArchiveRoom({
     setBusy(true);
     setError(undefined);
     try {
-      await once({ version: room.version }, (key) =>
-        archive({ id: room.id, version: room.version, key }).unwrap(),
+      await once({ version: room.version, active }, (key) =>
+        changeStatus({
+          id: room.id,
+          version: room.version,
+          active,
+          key,
+        }).unwrap(),
       );
-      onDone("Đã lưu trữ phòng " + room.code + ".");
+      onDone("Đã " + action + " phòng " + room.code + ".");
     } catch (failure) {
       setError(failure);
     } finally {
@@ -174,8 +181,12 @@ export function ArchiveRoom({
     <div className="space-y-3">
       <ApiError error={error} />
       <div className="flex justify-end">
-        <Button variant="danger" loading={busy} onClick={() => void submit()}>
-          Xác nhận lưu trữ
+        <Button
+          variant={active ? "primary" : "danger"}
+          loading={busy}
+          onClick={() => void submit()}
+        >
+          Xác nhận {action}
         </Button>
       </div>
     </div>

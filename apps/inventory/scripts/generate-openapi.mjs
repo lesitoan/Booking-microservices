@@ -60,6 +60,7 @@ const routes = [
     { method: 'get', path: '/api/v1/admin/rooms/{id}', summary: 'Read room settings', who: 'ADMIN', result: ref('Room') },
     { method: 'patch', path: '/api/v1/admin/rooms/{id}', summary: 'Update room settings', who: 'ADMIN', version: true, body: updateRoom, result: ref('Room') },
     { method: 'post', path: '/api/v1/admin/rooms/{id}/archive', summary: 'Archive a room', who: 'ADMIN', key: true, version: true, body: emptyBody, result: ref('Room'), optionalBody: true },
+    { method: 'post', path: '/api/v1/admin/rooms/{id}/restore', summary: 'Restore an archived room', who: 'ADMIN', key: true, version: true, body: emptyBody, result: ref('Room'), optionalBody: true },
     { method: 'get', path: '/api/v1/admin/rooms/{id}/prices', summary: 'Read a nightly price range', who: 'ADMIN', query: dateRange, result: ref('Prices') },
     { method: 'put', path: '/api/v1/admin/rooms/{id}/prices', summary: 'Replace nightly price overrides', who: 'ADMIN', version: true, body: updatePrices, result: ref('Prices') },
     { method: 'delete', path: '/api/v1/admin/rooms/{id}/prices', summary: 'Remove nightly price overrides', who: 'ADMIN', version: true, query: dateRange, result: ref('Prices') },

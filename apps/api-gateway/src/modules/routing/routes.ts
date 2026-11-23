@@ -11,7 +11,7 @@ const routes: [string, string, Service][] = [
   ['GET|PATCH', '/admin/property', 'inventory'],
   ['GET|POST', '/admin/rooms', 'inventory'],
   ['GET|PATCH', '/admin/rooms/' + id, 'inventory'],
-  ['POST', '/admin/rooms/' + id + '/archive', 'inventory'],
+  ['POST', '/admin/rooms/' + id + '/(archive|restore)', 'inventory'],
   ['GET|PUT|DELETE', '/admin/rooms/' + id + '/prices', 'inventory'],
   ['GET', '/admin/rooms/' + id + '/calendar', 'inventory'],
   ['POST|GET', '/bookings', 'booking'],

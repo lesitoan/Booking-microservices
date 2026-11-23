@@ -248,7 +248,7 @@ P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allo
 | BR-38 | Không gọi booking là hủy hoàn tất trước khi chắc chắn reservation không còn hiệu lực. Khoản thu phát hiện muộn có thể mở REFUND_PENDING nhưng không phục hồi booking |
 | BR-39 | Không hoàn tiền khi đã xác định chưa có khoản thu; decline test chỉ nhả hold. Nếu sau đó có receipt thật muộn, xử lý theo BR-30 |
 | BR-40 | Không tự release reservation CONFIRMED vì timeout hoặc message cũ. Hủy booking confirmed là P1; lệnh release P0 chỉ đóng intent/hold không được xác nhận |
-| BR-41 | Archive room bị từ chối khi có hold còn hiệu lực hoặc reservation confirmed có checkOut sau ngày hiện tại; sửa mô tả/giá không thay snapshot cũ. Hồ sơ cơ sở không có chức năng archive/xóa/thêm cơ sở trong MVP |
+| BR-41 | Tắt phòng bị từ chối khi có lượt giữ còn hiệu lực hoặc lượt đặt đã xác nhận có ngày trả phòng sau ngày hiện tại. Admin có thể bật lại phòng đã tắt và giữ nguyên mã phòng, giá và lịch sử. Sửa mô tả/giá không thay snapshot cũ. Hồ sơ cơ sở không có chức năng lưu trữ, xóa hoặc thêm cơ sở trong MVP |
 | BR-42 | Chỉ Admin được quản lý hồ sơ cơ sở/phòng/giá và xem lịch toàn cơ sở; Customer chỉ đọc booking/payment của mình. Các view không trả credential, raw bank payload hoặc PII không cần thiết |
 | BR-43 | Admin không có endpoint set booking/payment/reservation status tùy ý; recovery phải là command/use case có guard, idempotency và audit |
 

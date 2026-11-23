@@ -18,12 +18,12 @@ import {
   AdminTable,
   Feedback,
 } from "../components/admin-ui";
-import { RoomEditor, ArchiveRoom } from "../components/admin-room-editor";
+import { ChangeRoomStatus, RoomEditor } from "../components/admin-room-editor";
 import { RoomPrices } from "../components/admin-room-prices";
 
 type Selection =
   | { type: "create" }
-  | { type: "edit" | "prices" | "archive"; room: VersionedRoom };
+  | { type: "edit" | "prices" | "status"; room: VersionedRoom };
 
 export function AdminRooms() {
   const [page, setPage] = useState(1);
@@ -62,7 +62,7 @@ export function AdminRooms() {
             setPage(1);
           }}
         >
-          Hiện cả phòng đã lưu trữ
+          Hiện cả phòng đã tắt
         </Checkbox>
         {notice && <Feedback>{notice}</Feedback>}
         <AdminData
@@ -101,7 +101,7 @@ export function AdminRooms() {
                           tone={room.active ? "success" : "neutral"}
                           className="whitespace-nowrap"
                         >
-                          {room.active ? "Đang mở" : "Đã lưu trữ"}
+                          {room.active ? "Đang bật" : "Đã tắt"}
                         </Badge>
                       </td>
                       <td>
@@ -124,18 +124,21 @@ export function AdminRooms() {
                           >
                             Giá theo ngày
                           </Button>
-                          {room.active && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setNotice("");
-                                select({ type: "archive", room });
-                              }}
-                            >
-                              Lưu trữ
-                            </Button>
-                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={
+                              (room.active ? "Tắt" : "Bật") +
+                              " phòng " +
+                              room.code
+                            }
+                            onClick={() => {
+                              setNotice("");
+                              select({ type: "status", room });
+                            }}
+                          >
+                            {room.active ? "Tắt" : "Bật"}
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -175,12 +178,15 @@ export function AdminRooms() {
               : selection?.type === "prices"
                 ? "Giá theo ngày · " + selection.room.code
                 : selection
-                  ? "Lưu trữ phòng " + selection.room.code
+                  ? (selection.room.active ? "Tắt phòng " : "Bật phòng ") +
+                    selection.room.code
                   : "Phòng"
         }
         description={
-          selection?.type === "archive"
-            ? "Phòng đã lưu trữ sẽ ngừng nhận đặt mới. Hệ thống sẽ kiểm tra các lượt giữ và đặt còn hiệu lực."
+          selection?.type === "status"
+            ? selection.room.active
+              ? "Phòng sẽ ngừng nhận đặt mới. Bạn chỉ có thể tắt phòng khi không còn lượt giữ hoặc đặt còn hiệu lực."
+              : "Phòng sẽ xuất hiện lại trong danh sách phòng. Khách có thể đặt nếu cơ sở đang nhận đặt mới."
             : selection?.type === "prices"
               ? "Giá riêng được áp dụng cho từng đêm trong khoảng đã chọn."
               : "Thông tin này được dùng trên trang chi tiết phòng."
@@ -196,8 +202,8 @@ export function AdminRooms() {
             onDone={done}
           />
         )}
-        {selection?.type === "archive" && (
-          <ArchiveRoom
+        {selection?.type === "status" && (
+          <ChangeRoomStatus
             key={selection.room.id}
             room={selection.room}
             onDone={done}
