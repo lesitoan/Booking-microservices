@@ -7,10 +7,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   if (path === "/admin" || path.startsWith("/admin/")) return children;
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      {children}
+      <div className="min-w-0 flex-1">{children}</div>
       <SiteFooter />
-    </>
+    </div>
   );
 }
