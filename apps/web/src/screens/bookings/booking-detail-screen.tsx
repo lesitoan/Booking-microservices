@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { useBookingDetail } from "./use-booking-detail";
 import { SessionGate } from "@/features/auth/components/session-gate";
 import { BookingSummary } from "@/features/bookings/components/booking-summary";
@@ -18,13 +19,24 @@ const paymentPreparationWindowMs = 45_000;
 export function BookingDetailScreen({ id }: { id: string }) {
   return (
     <SessionGate role="CUSTOMER">
-      <BookingDetail id={id} />
+      <BookingDetail key={id} id={id} />
     </SessionGate>
   );
 }
 function BookingDetail({ id }: { id: string }) {
   const model = useBookingDetail(id);
   const value = model.booking.data;
+  const [showSuccessOnConfirmation, setShowSuccessOnConfirmation] =
+    useState(false);
+  if (
+    !showSuccessOnConfirmation &&
+    (value?.state === "PAYMENT_PROCESSING" || value?.state === "CONFIRMING")
+  ) {
+    setShowSuccessOnConfirmation(true);
+  }
+  const paymentSuccessOpen =
+    showSuccessOnConfirmation && value?.state === "CONFIRMED";
+
   if (model.booking.isLoading)
     return <Loading label="Đang tải yêu cầu đặt phòng..." />;
   if (!value)
@@ -147,6 +159,21 @@ function BookingDetail({ id }: { id: string }) {
         </div>
         <BookingSummary booking={value} />
       </div>
+      <Dialog
+        open={paymentSuccessOpen}
+        onOpenChange={setShowSuccessOnConfirmation}
+        title="Thanh toán thành công"
+        description="Đặt phòng của bạn đã được xác nhận."
+      >
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            onClick={() => setShowSuccessOnConfirmation(false)}
+          >
+            Đã hiểu
+          </Button>
+        </div>
+      </Dialog>
       <Dialog
         open={model.confirmCancel}
         onOpenChange={model.setConfirmCancel}
