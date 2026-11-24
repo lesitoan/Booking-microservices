@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useBookingDetail } from "./use-booking-detail";
 import { SessionGate } from "@/features/auth/components/session-gate";
 import { BookingSummary } from "@/features/bookings/components/booking-summary";
@@ -28,14 +28,36 @@ function BookingDetail({ id }: { id: string }) {
   const value = model.booking.data;
   const [showSuccessOnConfirmation, setShowSuccessOnConfirmation] =
     useState(false);
-  if (
-    !showSuccessOnConfirmation &&
-    (value?.state === "PAYMENT_PROCESSING" || value?.state === "CONFIRMING")
-  ) {
+  const paymentInProgress =
+    value?.state === "PAYMENT_PROCESSING" || value?.state === "CONFIRMING";
+  if (paymentInProgress && !showSuccessOnConfirmation) {
     setShowSuccessOnConfirmation(true);
   }
   const paymentSuccessOpen =
     showSuccessOnConfirmation && value?.state === "CONFIRMED";
+  const preservePaymentLayout = paymentInProgress || paymentSuccessOpen;
+  const keepPaymentHeight = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || !preservePaymentLayout) return;
+      // Removing the QR can shorten the page before the confirmation arrives.
+      let minimumHeight = 0;
+      const retainHeight = () => {
+        const height = element.offsetHeight;
+        if (height > minimumHeight) {
+          minimumHeight = height;
+          element.style.minHeight = minimumHeight + "px";
+        }
+      };
+      retainHeight();
+      const observer = new ResizeObserver(retainHeight);
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        element.style.removeProperty("min-height");
+      };
+    },
+    [preservePaymentLayout],
+  );
 
   if (model.booking.isLoading)
     return <Loading label="Đang tải yêu cầu đặt phòng..." />;
@@ -57,7 +79,11 @@ function BookingDetail({ id }: { id: string }) {
   const startingPayment =
     model.action.isLoading && model.action.originalArgs?.action === "pay";
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <main
+      ref={keepPaymentHeight}
+      style={preservePaymentLayout ? { overflowAnchor: "none" } : undefined}
+      className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6"
+    >
       <Link
         className="inline-flex min-h-11 items-center text-sm text-muted"
         href="/bookings"
@@ -164,15 +190,14 @@ function BookingDetail({ id }: { id: string }) {
         onOpenChange={setShowSuccessOnConfirmation}
         title="Thanh toán thành công"
         description="Đặt phòng của bạn đã được xác nhận."
+        appearance="success"
       >
-        <div className="flex justify-end">
-          <Button
-            variant="primary"
-            onClick={() => setShowSuccessOnConfirmation(false)}
-          >
-            Đã hiểu
-          </Button>
-        </div>
+        <Button
+          className="w-full border-success text-success hover:bg-success-bg"
+          onClick={() => setShowSuccessOnConfirmation(false)}
+        >
+          Đã hiểu
+        </Button>
       </Dialog>
       <Dialog
         open={model.confirmCancel}
