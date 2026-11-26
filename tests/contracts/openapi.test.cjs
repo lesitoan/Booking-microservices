@@ -37,7 +37,7 @@ function verifyReferences(document) {
 test('each service owns a complete OpenAPI and Gateway exposes only allowlisted public operations', () => {
   assert.equal(fs.existsSync('contracts'), false, 'No shared contracts source at root');
   const gateway = read('apps/api-gateway/docs/openapi.json');
-  assert.equal(verifyReferences(gateway), 43);
+  assert.equal(verifyReferences(gateway), 49);
   const union = new Set();
   for (const service of services) {
     const own = read('apps/' + service + '/docs/openapi.json');
@@ -46,7 +46,7 @@ test('each service owns a complete OpenAPI and Gateway exposes only allowlisted 
     for (const [endpoint, methods] of Object.entries(own.paths)) {
       for (const [method, operation] of Object.entries(methods)) {
         union.add(method + ' ' + endpoint);
-        const sample = endpoint.replace('{id}', '11111111-1111-4111-8111-111111111111');
+        const sample = endpoint.replace(/\{[^}]+\}/g, '11111111-1111-4111-8111-111111111111');
         if (endpoint.startsWith('/health/')) continue;
         if (endpoint.startsWith('/internal/')) {
           assert.ok(endpoint.startsWith('/internal/v1/' + service + '/'));
@@ -59,7 +59,7 @@ test('each service owns a complete OpenAPI and Gateway exposes only allowlisted 
       }
     }
   }
-  assert.equal(union.size, 48);
+  assert.equal(union.size, 54);
 });
 
 test('documentation generators do not depend on repository working directory or root contracts', t => {

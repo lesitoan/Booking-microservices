@@ -4,6 +4,7 @@ import type { Message } from '../../contracts/events/messages';
 import { transaction } from '../../platform/db';
 import { ApiError } from '../../platform/http';
 import { enqueue, result } from '../../platform/messaging';
+import { schedule } from '../reconciliation/reconciliation.worker';
 import { ProviderFailure, type RefundCall, type SePayApi } from '../providers/sepay-api';
 
 export type Refund = {
@@ -68,6 +69,7 @@ async function insertRefund(
   receipt: Receipt,
   compensationKey: string,
   saga?: string,
+  amount = receipt.amount,
 ): Promise<string> {
   const {
     rows: [old],
@@ -95,7 +97,7 @@ async function insertRefund(
       saga ?? null,
       compensationKey,
       'refund-' + receipt.id,
-      receipt.amount,
+      amount,
     ],
   );
   return id;
@@ -168,6 +170,38 @@ export async function retryRefund(db: SqlSession, id: string): Promise<string> {
   }
   await db.query('UPDATE payment_refunds SET next_run=clock_timestamp() WHERE id=$1', [id]);
   return refund.state;
+}
+
+export async function cancelledBookingRefund(
+  db: SqlSession,
+  message: Message<'RefundCancelledBooking'>,
+): Promise<string[]> {
+  const payload = message.payload;
+  const receipt = await refundReceipt(db, payload.receiptId, true);
+  const proof = payload.reservationClosedProof;
+  const expected = (BigInt(receipt.amount) * BigInt(payload.refundPercent) + 50n) / 100n;
+  if (
+    receipt.direction !== 'in' || !receipt.allocated ||
+    receipt.booking_id !== payload.bookingId || proof.bookingId !== payload.bookingId ||
+    receipt.reservation_id !== proof.reservationId ||
+    payload.compensationKey !== 'confirmed-cancel:' + payload.cancellationId ||
+    BigInt(payload.amount) !== expected || expected <= 0n || expected > BigInt(receipt.amount)
+  ) {
+    throw new Error('Cancellation refund does not match the settled booking receipt');
+  }
+  const refundId = await insertRefund(
+    db, receipt, payload.compensationKey, message.correlationId, payload.amount,
+  );
+  if (!returnableMapping(receipt)) await schedule(db, { receiptId: receipt.id });
+  return [
+    await result(db, message, 'RefundPending', {
+      bookingId: payload.bookingId,
+      receiptId: receipt.id,
+      compensationKey: payload.compensationKey,
+      refundId,
+      state: 'PENDING',
+    }),
+  ];
 }
 
 export class Refunds {

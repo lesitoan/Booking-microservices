@@ -69,7 +69,7 @@ const messages_1 = require("../../apps/inventory/dist/contracts/events/messages"
             const name = operation.operationId;
             strict_1.default.ok(!methods.has(name), name);
             methods.add(name);
-            const path = route.replace('{id}', example);
+            const path = route.replace(/\{[^}]+\}/g, example);
             strict_1.default.ok(Object.keys(operation.responses).some(code => code.startsWith('2')), name);
             if (path.startsWith('/internal') || path.startsWith('/health')) {
                 strict_1.default.equal((0, routes_1.upstreamFor)(method.toUpperCase(), path), undefined, name);
@@ -79,7 +79,7 @@ const messages_1 = require("../../apps/inventory/dist/contracts/events/messages"
             }
         }
     }
-    strict_1.default.equal(methods.size, 48);
+    strict_1.default.equal(methods.size, 54);
     strict_1.default.equal((0, routes_1.upstreamFor)('POST', '/test/v1/payment/attempts/' + example + '/decline'), undefined);
     strict_1.default.equal((0, routes_1.upstreamFor)('GET', '/webhooks/sepay'), undefined);
 });

@@ -1,18 +1,19 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { bookingSearch, cancellation, createBooking } from '../../contracts/booking';
+import { bookingSearch, cancellation, createBooking, requestConfirmedCancellation } from '../../contracts/booking';
 import { uuid } from '../../contracts/http';
 import { emptyBody } from '../../contracts/identity';
 import type { Actor } from '../../platform/auth';
 import { sendIdempotent, type MutationContext } from '../../platform/idempotency';
 import { ContractPipe, CurrentActor, Mutation, Page, UserAccess } from '../../platform/nest-http';
 import { BookingsService } from './bookings.service';
+import { StayOperationsService } from './stay-operations.service';
 
 @Controller('api/v1/bookings')
 @UserAccess('CUSTOMER')
 export class BookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(private readonly bookings: BookingsService, private readonly stays: StayOperationsService) {}
 
   @Post()
   async create(
@@ -41,6 +42,16 @@ export class BookingsController {
     @Res() response: Response,
   ): Promise<void> {
     sendIdempotent(response, await this.bookings.cancel(id, input, context));
+  }
+
+  @Post(':id/cancellations')
+  async requestCancellation(
+    @Param('id', new ContractPipe(uuid)) id: string,
+    @Body(new ContractPipe(requestConfirmedCancellation)) input: z.infer<typeof requestConfirmedCancellation>,
+    @Mutation() context: MutationContext,
+    @Res() response: Response,
+  ) {
+    sendIdempotent(response, await this.stays.request(id, input, context));
   }
 
   @Get()

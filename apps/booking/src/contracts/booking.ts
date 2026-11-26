@@ -44,3 +44,19 @@ export const adminRecover = z.strictObject({
   expectedVersion: z.number().int().positive(),
   reason: z.string().trim().min(1).max(255),
 });
+
+export const stayAdminViews = ['ARRIVING_TODAY', 'IN_HOUSE', 'DEPARTING_TODAY', 'CANCELLATION_REQUESTS'] as const;
+export const stayAdminSearch = z.strictObject({ view: z.enum(stayAdminViews), ...pagination });
+const adminCancellationReason = z.string().trim().min(1).max(255);
+export const requestConfirmedCancellation = z.strictObject({
+  expectedRefundPercent: z.union([z.literal(80), z.literal(100)]),
+  reason: adminCancellationReason.optional(),
+});
+export const adminCancelConfirmed = z.strictObject({
+  refundPercent: z.union([z.literal(0), z.literal(100)]),
+  reason: adminCancellationReason,
+});
+export const adminDecideCancellation = z.discriminatedUnion('decision', [
+  z.strictObject({ decision: z.literal('APPROVE'), reason: adminCancellationReason.optional() }),
+  z.strictObject({ decision: z.literal('REJECT'), reason: adminCancellationReason }),
+]);

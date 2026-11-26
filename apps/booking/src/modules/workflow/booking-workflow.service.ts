@@ -11,9 +11,11 @@ import { ApiError } from '../../platform/http';
 
 import { enqueue } from '../../platform/messaging';
 import { type SagaState } from '../../domain/booking';
-import { scheduledStay } from '../../domain/stay';
+import { cancellationRefundAmount, customerRefundPercent, scheduledStay } from '../../domain/stay';
+import { latestCancellation } from './cancellations.repository';
 import { Participants } from '../participants/participants.service';
 import { applyRefund, issueRefunds, stageRecovery } from './recovery.repository';
+import { confirmedCancellationReason, handleConfirmedCancellation } from './confirmed-cancellation';
 
 import type { Booking, Saga } from './bookings.repository';
 import {
@@ -136,7 +138,35 @@ export class BookingWorkflowService {
       state: r.state,
       updatedAt: r.updated_at,
     }));
-    return { ...overview, financialSummary: { ...overview.financialSummary, refunds: rows } };
+    const [request, at] = await Promise.all([
+      latestCancellation(this.pool, id),
+      dbNow(this.pool),
+    ]);
+    const pendingCancellation = request?.status === 'PENDING';
+    const preArrival = booking.state === 'CONFIRMED' && !booking.checked_in_at;
+    const refundPercent = preArrival && booking.receipt_id && !pendingCancellation
+      ? customerRefundPercent(booking.scheduled_check_in_at, at)
+      : null;
+    const stay = {
+      cancellation: request ? {
+        cancellationId: request.id, source: request.source, status: request.status,
+        reason: request.reason, requestedAt: request.requested_at,
+        refundPercent: request.refund_percent, refundAmount: request.refund_amount,
+        refundState: request.refund_state, refundId: request.refund_id,
+        decidedAt: request.decided_at, decisionReason: request.decision_reason,
+      } : null,
+      customerRefund: refundPercent !== null ? {
+        percent: refundPercent,
+        amount: cancellationRefundAmount(booking.snapshot.totalAmount, refundPercent),
+      } : null,
+      adminActions: owner ? [] : [
+        ...(preArrival && pendingCancellation ? ['DECIDE_CANCELLATION'] : []),
+        ...(preArrival && !pendingCancellation ? ['CANCEL'] : []),
+        ...(preArrival && !pendingCancellation && at >= booking.scheduled_check_in_at && at < booking.scheduled_check_out_at ? ['CHECK_IN'] : []),
+        ...(booking.state === 'CONFIRMED' && booking.checked_in_at && !booking.checked_out_at ? ['CHECK_OUT'] : []),
+      ],
+    };
+    return { ...overview, stay, financialSummary: { ...overview.financialSummary, refunds: rows } };
   }
 
   async list(owner: string, query: { state?: BookingState; page: number; pageSize: number }) {
@@ -279,6 +309,14 @@ export class BookingWorkflowService {
   }
 
   async recover(db: SqlSession, booking: Booking, saga: Saga, cause: string): Promise<string[]> {
+    if (booking.reason_code === confirmedCancellationReason) {
+      const kind = saga.state === 'COMPENSATING' ? 'CancelConfirmedReservation.v1'
+        : saga.state === 'WAIT_REFUND' || (saga.state === 'NEEDS_ATTENTION' && booking.state === 'CANCELLED')
+          ? 'RefundCancelledBooking.v1' : undefined;
+      const replayed = kind && await this.replay(db, saga, kind, cause);
+      if (replayed) return [replayed];
+      throw new ApiError(409, 'INVALID_STATE', 'There is no cancellation operation to recover.');
+    }
     if (saga.state === 'WAIT_CONFIRM') {
       saga.step_deadline = await dbNow(db);
       return [];
@@ -335,6 +373,9 @@ export class BookingWorkflowService {
     await step(db, saga.id, message.type, message.messageId, {
       operationKey: message.operationKey,
     });
+    if (booking.reason_code === confirmedCancellationReason && message.type !== 'ReceiptReviewOpened.v1') {
+      return handleConfirmedCancellation(db, booking, saga, message);
+    }
     let pending: string[] = [];
     switch (message.type) {
       case 'RoomHeld.v1': {

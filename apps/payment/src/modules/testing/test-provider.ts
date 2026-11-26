@@ -44,7 +44,7 @@ export class TestProvider {
       'SELECT transfer FROM test_provider_transactions WHERE id=$1',
       [input.transactionId],
     );
-    if (!record || record.transfer.amount !== input.amount)
+    if (!record || BigInt(input.amount) <= 0n || BigInt(input.amount) > BigInt(record.transfer.amount))
       throw new ProviderFailure('INVALID_TEST_REFUND', true);
     if (input.providerId) {
       const found = await this.pool.query(

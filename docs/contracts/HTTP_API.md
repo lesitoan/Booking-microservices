@@ -144,7 +144,7 @@ Create response ví dụ:
 }
 ```
 
-Booking `allowedActions`: VIEW, PAY, CANCEL, VIEW_PAYMENT, CREATE_NEW_BOOKING. Đây là trợ giúp UI; backend vẫn kiểm tra state tại mutation. CONFIRMED + financialReview mở không có CANCEL P0.
+Booking `allowedActions`: VIEW, PAY, CANCEL, VIEW_PAYMENT, CREATE_NEW_BOOKING. Backend kiểm tra lại trạng thái khi nhận mutation. Hủy đơn đã xác nhận dùng các route vận hành lưu trú bên dưới.
 
 ## 5. Payment read và webhook
 
@@ -223,3 +223,16 @@ Async business reject xuất hiện ở booking reason/Saga result, không retro
 Mỗi app cung cấp `/health/live`, `/health/ready` phục vụ vận hành, không dùng cho business logic, không lộ connection string. Gateway có health riêng; không chuyển route tùy ý tới health nội bộ từ public.
 
 OpenAPI v1 sau khi triển khai phải có security, request/response schema, examples, status/error, idempotency semantics và pagination; test schema và backwards compatibility trước khi đổi. Hợp đồng SePay được adapter xử lý riêng theo tài liệu provider, không tự đổi payload provider thành public v1.
+
+## Hủy đơn đã xác nhận và vận hành lưu trú
+
+| Route | Quyền | Dữ liệu chính |
+| --- | --- | --- |
+| `POST /bookings/{id}/cancellations` | Customer sở hữu đơn | `expectedRefundPercent` là 80 hoặc 100, `reason` tùy chọn |
+| `GET /admin/bookings` | Admin | `view` là `ARRIVING_TODAY`, `IN_HOUSE`, `DEPARTING_TODAY` hoặc `CANCELLATION_REQUESTS`. Có phân trang. |
+| `POST /admin/bookings/{id}/cancellations/{cancellationId}/decision` | Admin | `decision` là `APPROVE` hoặc `REJECT`. Khi từ chối cần lý do. |
+| `POST /admin/bookings/{id}/cancel` | Admin | `refundPercent` là 0 hoặc 100 và có `reason` |
+| `POST /admin/bookings/{id}/check-in` | Admin | Body rỗng, ghi giờ thực tế khi giao phòng |
+| `POST /admin/bookings/{id}/check-out` | Admin | Body rỗng, ghi giờ thực tế khi trả phòng |
+
+Các route trên nằm dưới `/api/v1`. POST yêu cầu `Idempotency-Key`. `GET /bookings/{id}` trả giờ dự kiến, giờ thực tế, yêu cầu hủy gần nhất và các thao tác hợp lệ. Booking trả `CANCELLATION_TERMS_CHANGED` nếu tỷ lệ khách xác nhận đã thay đổi và `CANCELLATION_WINDOW_CLOSED` nếu đã qua mốc tối thiểu 24 giờ. Chi tiết schema nằm trong Gateway OpenAPI.

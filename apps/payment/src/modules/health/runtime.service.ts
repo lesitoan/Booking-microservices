@@ -11,7 +11,7 @@ import { startMetrics } from '../../platform/metrics';
 import { preparePayment, closeInstructions } from '../attempts/attempts.repository';
 import type { ProviderSetup } from '../providers/sepay-provider';
 import { Reconciler } from '../reconciliation/reconciliation.worker';
-import { Refunds, compensationRefund } from '../refunds/refunds.worker';
+import { Refunds, cancelledBookingRefund, compensationRefund } from '../refunds/refunds.worker';
 import { PAYMENT_PROVIDER } from '../providers/provider.tokens';
 
 @Injectable()
@@ -33,6 +33,8 @@ export class PaymentRuntime implements OnApplicationBootstrap, BeforeApplication
           return closeInstructions(db, message);
         case 'RefundReceipt.v1':
           return compensationRefund(db, message);
+        case 'RefundCancelledBooking.v1':
+          return cancelledBookingRefund(db, message);
         default:
           throw Error('Unexpected Payment command');
       }

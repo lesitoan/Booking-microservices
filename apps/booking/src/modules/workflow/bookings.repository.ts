@@ -29,6 +29,10 @@ export type Booking = {
   reservation_proof: Payload<'RefundReceipt'>['reservationClosedProof'] | null;
   instructions_closed: boolean;
   confirmed_at: Date | null;
+  scheduled_check_in_at: Date;
+  scheduled_check_out_at: Date;
+  checked_in_at: Date | null;
+  checked_out_at: Date | null;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -68,6 +72,10 @@ export function project(booking: Booking) {
     holdExpiresAt: booking.hold_expires_at?.toISOString() ?? null,
     attemptId: booking.attempt_requested ? booking.attempt_id : null,
     confirmedAt: booking.confirmed_at?.toISOString() ?? null,
+    scheduledCheckInAt: booking.scheduled_check_in_at.toISOString(),
+    scheduledCheckOutAt: booking.scheduled_check_out_at.toISOString(),
+    checkedInAt: booking.checked_in_at?.toISOString() ?? null,
+    checkedOutAt: booking.checked_out_at?.toISOString() ?? null,
     financialSummary: {
       allocationId: booking.allocation_id,
       issues: booking.financial_issues,

@@ -75,11 +75,11 @@ SRC-01–05 mô tả bài toán giao dịch phân tán và booking; SRC-06 đố
 
 ### 2.2. P1 — mở rộng, không thuộc nghiệm thu P0
 
-Email xác nhận; customer hủy booking đã CONFIRMED theo chính sách hoàn tiền riêng; refresh UI bằng push; dashboard metrics/tracing trực quan; VA động theo từng đơn; tìm kiếm nâng cao; triển khai Live sau khi xác minh điều kiện riêng.
+Email xác nhận; khách yêu cầu hủy đơn đã xác nhận và admin vận hành lưu trú theo mục 5.5; refresh UI bằng push; dashboard metrics/tracing trực quan; VA động theo từng đơn; tìm kiếm nâng cao; triển khai Live sau khi xác minh điều kiện riêng.
 
 ### 2.3. Không làm trong MVP
 
-Giỏ nhiều phòng, pool room-type tự phân phòng, quản lý nhiều cơ sở hoặc tài khoản đối tác/chủ cơ sở riêng, đặt cọc, thanh toán nhiều đợt, ghép nhiều khoản chuyển thiếu để đủ tiền, voucher/thuế/phí nhiều tầng, đổi phòng/đổi ngày, vận hành check-in/out thực tế, quản lý dọn phòng, OTA, chat/review, upload ảnh, đa tiền tệ, chia tiền cho đối tác, hệ thống kế toán hoặc hóa đơn điện tử.
+Giỏ nhiều phòng, pool room-type tự phân phòng, quản lý nhiều cơ sở hoặc tài khoản đối tác/chủ cơ sở riêng, đặt cọc, thanh toán nhiều đợt, ghép nhiều khoản chuyển thiếu để đủ tiền, voucher/thuế/phí nhiều tầng, đổi phòng/đổi ngày, quản lý dọn phòng, OTA, chat/review, upload ảnh, đa tiền tệ, chia tiền cho đối tác, hệ thống kế toán hoặc hóa đơn điện tử.
 
 Không xây provider simulator như một service thường trực và không có `provider_sim_db` trong demo chính. Giữ test adapter nhỏ để gây lỗi xác định; dữ liệu test adapter phải bền hoặc fixture tái lập nếu dùng để chứng minh phục hồi, không lấy Map RAM làm bằng chứng.
 
@@ -172,7 +172,7 @@ Saga là module trong Booking, không có Saga service hay DB thứ năm. Các j
 | Poll UI | 2 giây; backoff 5–15 giây khi lỗi/tab ẩn |
 | Đối soát / cooldown | 60 giây, overlap 5 phút; check theo yêu cầu tối đa một job/30 giây/attempt |
 
-Giờ nhận/trả phòng thực tế, nhận sớm/trả muộn và thời gian dọn phòng chưa được mô hình hóa. Lịch khả dụng P0 theo ngày, Customer không chọn giờ. Một đêm đặt phòng không được diễn giải thành quyền sử dụng đủ 24 giờ.
+Mốc nhận/trả phòng thực tế được mô hình hóa theo mục 5.5. Nhận sớm, trả muộn có phí và thời gian dọn phòng nằm ngoài phạm vi. Lịch khả dụng P0 theo ngày, Customer không chọn giờ. Một đêm đặt phòng không được diễn giải thành quyền sử dụng đủ 24 giờ.
 
 ## 5. Quy tắc nghiệp vụ
 
@@ -237,7 +237,7 @@ Số tiền đúng và code đúng là điều kiện nhận diện khoản thu,
 | Receipt allocate nhưng không thể confirm; hoặc tiền đúng đến sau booking đóng | Booking recovery; phải có bằng chứng intent/reservation đã đóng và không còn confirm hợp lệ | Booking không thành công; chưa rõ kết quả confirm thì chưa được refund |
 | Receipt thừa, sai amount hoặc unmatched đã xác minh | Admin review trong Payment; receipt tiền vào chưa allocate, API UUID rõ, không có refund đang giữ hạn mức | Không release phòng/hạ trạng thái booking CONFIRMED; receipt này không phải khoản tiền đã trả cho booking |
 
-P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allocate chỉ được hoàn qua nhánh Booking thất bại có closed proof, không qua endpoint Admin review. EXTRA_PAYMENT chỉ mở review, không tự phát RefundReceipt. Mapping mơ hồ hoặc refund UNKNOWN/PENDING phải tiếp tục đối soát, không tạo ý định mới.
+P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allocate được hoàn qua nhánh Booking thất bại có closed proof hoặc luồng hủy đơn đã xác nhận theo mục 5.5. Endpoint Admin review xử lý các khoản thu chưa gán. EXTRA_PAYMENT chỉ mở review, không tự phát RefundReceipt. Mapping mơ hồ hoặc refund UNKNOWN/PENDING phải tiếp tục đối soát, không tạo ý định mới.
 
 ### 5.4. Hủy, đóng luồng và dữ liệu quản trị
 
@@ -251,6 +251,15 @@ P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allo
 | BR-41 | Tắt phòng bị từ chối khi có lượt giữ còn hiệu lực hoặc lượt đặt đã xác nhận có ngày trả phòng sau ngày hiện tại. Admin có thể bật lại phòng đã tắt và giữ nguyên mã phòng, giá và lịch sử. Sửa mô tả/giá không thay snapshot cũ. Hồ sơ cơ sở không có chức năng lưu trữ, xóa hoặc thêm cơ sở trong MVP |
 | BR-42 | Chỉ Admin được quản lý hồ sơ cơ sở/phòng/giá và xem lịch toàn cơ sở; Customer chỉ đọc booking/payment của mình. Các view không trả credential, raw bank payload hoặc PII không cần thiết |
 | BR-43 | Admin không có endpoint set booking/payment/reservation status tùy ý; recovery phải là command/use case có guard, idempotency và audit |
+
+### 5.5. Hủy đơn đã xác nhận và vận hành lưu trú
+
+- Giờ nhận phòng chuẩn là 12:00 và giờ trả phòng chuẩn là 10:00 theo múi giờ `Asia/Ho_Chi_Minh`. Booking lưu giờ dự kiến của từng đơn. Phòng tiếp tục được quản lý theo đêm và dùng chung giờ mặc định.
+- Khách chỉ có thể yêu cầu hủy toàn bộ một đơn đã xác nhận, chưa nhận phòng và còn ít nhất 24 giờ đến giờ nhận dự kiến. Backend chốt hoàn 100% khi còn từ 48 giờ, hoàn 80% khi còn từ 24 đến dưới 48 giờ. Số tiền làm tròn đến đồng gần nhất. Nếu tỷ lệ thay đổi sau khi khách xem, khách phải xác nhận lại.
+- Mỗi đơn có tối đa một yêu cầu hủy đang chờ duyệt. Trong lúc chờ, đơn vẫn có hiệu lực và phòng vẫn được giữ. Admin duyệt theo số tiền đã chốt hoặc từ chối kèm lý do. Admin cũng có thể chủ động hủy đơn đã xác nhận chưa nhận phòng, chọn hoàn 100% hoặc 0% và nhập lý do.
+- Check-in ghi nhận khi lễ tân xác nhận đã giao phòng trong khoảng giờ lưu trú dự kiến. Yêu cầu hủy đang chờ phải được xử lý trước khi check-in. Check-out ghi nhận khi khách đã nhận phòng và vừa bàn giao lại phòng. Trả sớm được ghi nhận trong đơn và kỳ lưu trú vẫn chiếm lịch đến ngày trả dự kiến.
+- Booking đánh dấu đơn đã hủy sau khi Inventory xác nhận giải phóng toàn bộ ngày của đúng reservation. Payment hoàn khoản đã chốt về giao dịch gốc. Kết quả hoàn được theo dõi riêng, gồm đang hoàn, đã hoàn và cần kiểm tra. Hoàn thất bại giữ quyết định hủy và lịch đã giải phóng.
+- Booking ghi nhật ký người thực hiện check-in, check-out, duyệt hoặc hủy đơn. Các thao tác cùng khóa dòng booking để loại trừ check-in và duyệt hủy đồng thời.
 
 ## 6. Yêu cầu chức năng
 
@@ -593,7 +602,7 @@ Ghi actor/service, action, resource, before/after state cần thiết, timestamp
 
 ### 12.1. Giới hạn thiết kế
 
-- Một cơ sở, Customer/Admin, theo đêm, một phòng/booking; chưa có nhận/trả phòng thực tế hoặc thuê theo giờ.
+- Một cơ sở, Customer/Admin, theo đêm, một phòng/booking; có ghi nhận nhận/trả phòng thực tế theo mục 5.5 và chỉ cho thuê theo đêm.
 - Clean/Hexagonal theo khung entrypoints/core/data cho backend nghiệp vụ. Thiết kế hiện hành chưa bổ sung CQRS, Circuit Breaker, Bulkhead hoặc kiến trúc nội bộ khác nhau theo service.
 - Một PostgreSQL server và một RabbitMQ instance trong demo; không cam kết HA hạ tầng/SLA thương mại.
 - Payment dùng SePay sandbox; quyền hoàn Live phải xác minh riêng. Kết quả provider không thay nghiệm thu ứng dụng.

@@ -67,6 +67,8 @@ export class ReservationsService {
         return [await this.confirm(db, message)];
       case 'ReleaseReservation.v1':
         return [await this.release(db, message)];
+      case 'CancelConfirmedReservation.v1':
+        return [await this.cancelConfirmed(db, message)];
       default:
         throw new Error('Unexpected Inventory command');
     }
@@ -195,6 +197,40 @@ export class ReservationsService {
       reservationId,
       confirmedAt: at.toISOString(),
       reservationVersion: previous.version + 1,
+    });
+  }
+
+  private async cancelConfirmed(
+    db: SqlSession,
+    message: Message<'CancelConfirmedReservation'>,
+  ): Promise<string> {
+    const { reservationId, bookingId, roomId, cancellationId, expectedVersion } = message.payload;
+    const identity = { reservationId, bookingId, roomId };
+    const reply = { ...identity, cancellationId };
+    await lockRoom(db, roomId);
+    const previous = await intent(db, reservationId, true);
+    const current = previous && sameIdentity(previous, identity)
+      ? await reservation(db, reservationId, true)
+      : undefined;
+    if (
+      !previous || !current || previous.correlation_id !== message.correlationId ||
+      previous.state !== 'CONFIRMED' || current.state !== 'CONFIRMED' ||
+      previous.version !== expectedVersion
+    ) {
+      return result(db, message, 'ConfirmedReservationCancellationRejected', {
+        ...reply, reason: 'CONFIRMED_RESERVATION_MISMATCH',
+      });
+    }
+    const at = await now(db);
+    await db.query("UPDATE reservations SET state='RELEASED',updated_at=$2 WHERE id=$1", [
+      reservationId, at,
+    ]);
+    await db.query(
+      "UPDATE reservation_intents SET state='CLOSED',version=version+1,updated_at=$2 WHERE id=$1",
+      [reservationId, at],
+    );
+    return result(db, message, 'ConfirmedReservationCancelled', {
+      ...reply, version: previous.version + 1, observedAt: at.toISOString(),
     });
   }
 

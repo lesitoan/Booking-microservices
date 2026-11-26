@@ -141,3 +141,14 @@ Field mới optional ở v1 phải có test consumer cũ. Đổi nghĩa tiền, 
 Validate mọi example theo schema; producer/consumer tests cho required/optional/unknown fields; version reject; same key khác payload; error/result semantics; consumer cũ với optional field mới; broker permissions; duplicate/out-of-order; deadline/TTL boundary; body tiền/date/source IDs; tất cả negative finance verdicts.
 
 Không đặt token/credential/password/raw Customer memo trong envelope. Correlation/causation dùng để quan sát, không phải giấy phép đọc dữ liệu.
+
+## 9. Hủy reservation đã xác nhận
+
+| Message | Hướng | Nội dung |
+| --- | --- | --- |
+| `CancelConfirmedReservation.v1` | Booking → Inventory | Booking, phòng, reservation, ID yêu cầu hủy và phiên bản đã xác nhận |
+| `ConfirmedReservationCancelled.v1` | Inventory → Booking | ID yêu cầu hủy, phiên bản sau khi giải phóng và thời điểm quan sát |
+| `ConfirmedReservationCancellationRejected.v1` | Inventory → Booking | ID yêu cầu hủy và lý do kết quả không khớp |
+| `RefundCancelledBooking.v1` | Booking → Payment | ID hủy, receipt gốc, tỷ lệ 80% hoặc 100%, số tiền đã chốt, khóa chống trùng và bằng chứng Inventory đã giải phóng |
+
+Inventory khóa phòng và kiểm tra reservation đã xác nhận đúng phiên bản. Booking chỉ gửi hoàn tiền sau kết quả giải phóng. Payment kiểm tra khoản thu đã gán cho chính booking/reservation, mức hoàn, số tiền và khóa trước khi tạo lệnh. Kết quả hoàn sử dụng `RefundPending`, `RefundSucceeded` và `RefundRequiresAttention` với cùng khóa. Hủy 0% kết thúc sau khi giải phóng.

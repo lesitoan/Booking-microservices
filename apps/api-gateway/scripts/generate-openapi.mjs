@@ -32,7 +32,7 @@ function add(owner, serviceDocument, health = false) {
   for (const [path, methods] of Object.entries(serviceDocument.paths)) {
     if (!health && (path.startsWith('/internal/') || path.startsWith('/health/'))) continue;
     for (const [method, operation] of Object.entries(methods)) {
-      const sample = path.replace('{id}', '11111111-1111-4111-8111-111111111111');
+      const sample = path.replace(/\{[^}]+\}/g, '11111111-1111-4111-8111-111111111111');
       if (!health && upstreamFor(method.toUpperCase(), sample) !== owner) throw Error('Gateway does not expose ' + owner + ': ' + method + ' ' + path);
       const target = document.paths[path] ??= {};
       if (target[method]) throw Error('Duplicate operation: ' + method + ' ' + path);

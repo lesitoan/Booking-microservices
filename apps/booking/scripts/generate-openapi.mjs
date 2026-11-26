@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
-import { adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, createBooking } from '../dist/contracts/booking.js';
+import { adminCancelConfirmed, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const integer = { type: 'integer' };
@@ -29,13 +29,33 @@ const schemas = {
     Error: object({
         error: object({ code: text, message: text, details: array({}) }), correlationId: id,
     }),
+    StayOperations: object({
+        cancellation: nullable(object({
+            cancellationId: id,
+            source: { enum: ['CUSTOMER', 'ADMIN'] },
+            status: { enum: ['PENDING', 'APPROVED', 'REJECTED'] },
+            reason: nullable(text),
+            requestedAt: dateTime,
+            refundPercent: { enum: [0, 80, 100] },
+            refundAmount: { type: 'string', pattern: '^[0-9]+$' },
+            refundState: nullable({ enum: ['PENDING', 'SUCCEEDED', 'REQUIRES_ATTENTION'] }),
+            refundId: nullable(id),
+            decidedAt: nullable(dateTime),
+            decisionReason: nullable(text),
+        })),
+        customerRefund: nullable(object({ percent: { enum: [80, 100] }, amount: moneyString })),
+        adminActions: array({ enum: ['DECIDE_CANCELLATION', 'CANCEL', 'CHECK_IN', 'CHECK_OUT'] }),
+    }),
     Booking: object({
         bookingId: id, reservationId: id, state: states, reasonCode: nullable(text), holdExpiresAt: nullable(dateTime),
-        attemptId: nullable(id), confirmedAt: nullable(dateTime), snapshot: object({
+        attemptId: nullable(id), confirmedAt: nullable(dateTime),
+        scheduledCheckInAt: dateTime, scheduledCheckOutAt: dateTime,
+        checkedInAt: nullable(dateTime), checkedOutAt: nullable(dateTime), snapshot: object({
             quoteId: id, roomId: id, checkIn: date, checkOut: date, guestCount: integer, nights: integer,
             nightlyPrices: array(nightly), totalAmount: moneyString, currency: { const: 'VND' },
         }), financialSummary: financial, allowedActions: array(text), version: integer, createdAt: dateTime, updatedAt: dateTime,
     }),
+    BookingDetail: { allOf: [ref('Booking'), object({ stay: ref('StayOperations') })] },
     BookingAccepted: object({ bookingId: id, statusUrl: text, state: states, attemptId: id }, ['bookingId', 'statusUrl', 'state']),
     Saga: object({ sagaId: id, bookingId: id, state: text, deadline: nullable(dateTime), version: integer,
         reasonCode: nullable(text), updatedAt: dateTime, createdAt: dateTime,
@@ -50,9 +70,15 @@ const routes = [
     { method: 'get', path: '/health/ready', summary: 'Dependency readiness', raw: true, result: ref('Health') },
     { method: 'post', path: '/api/v1/bookings', summary: 'Request a hold from a quote', who: 'CUSTOMER', key: true, body: createBooking, code: 202, result: ref('BookingAccepted') },
     { method: 'get', path: '/api/v1/bookings', summary: 'List my bookings', who: 'CUSTOMER', query: bookingSearch, paged: true, result: array(ref('Booking')) },
-    { method: 'get', path: '/api/v1/bookings/{id}', summary: 'Read booking summary', who: 'user', result: ref('Booking'), description: 'Customer sees their own booking. Admin may read bookings.' },
+    { method: 'get', path: '/api/v1/bookings/{id}', summary: 'Read booking detail and stay operations', who: 'user', result: ref('BookingDetail'), description: 'Customer sees their own booking. Admin may read bookings.' },
     { method: 'post', path: '/api/v1/bookings/{id}/pay', summary: 'Prepare the transfer instruction', who: 'CUSTOMER', key: true, body: emptyBody, code: 202, result: ref('BookingAccepted'), optionalBody: true },
     { method: 'post', path: '/api/v1/bookings/{id}/cancel', summary: 'Cancel a booking before payment', who: 'CUSTOMER', key: true, body: cancellation, code: 202, result: ref('BookingAccepted'), optionalBody: true },
+    { method: 'post', path: '/api/v1/bookings/{id}/cancellations', summary: 'Request cancellation of a confirmed booking', who: 'CUSTOMER', key: true, body: requestConfirmedCancellation, result: object({ bookingId: id, cancellationId: id }) },
+    { method: 'get', path: '/api/v1/admin/bookings', summary: 'List arrivals, departures, current stays or cancellation requests', who: 'ADMIN', query: stayAdminSearch, paged: true, result: array(ref('Booking')) },
+    { method: 'post', path: '/api/v1/admin/bookings/{id}/check-in', summary: 'Record actual guest arrival', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
+    { method: 'post', path: '/api/v1/admin/bookings/{id}/check-out', summary: 'Record actual guest departure', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
+    { method: 'post', path: '/api/v1/admin/bookings/{id}/cancel', summary: 'Cancel a confirmed reservation as an administrator', who: 'ADMIN', key: true, body: adminCancelConfirmed, result: object({ bookingId: id, cancellationId: id }) },
+    { method: 'post', path: '/api/v1/admin/bookings/{id}/cancellations/{cancellationId}/decision', summary: 'Approve or reject a guest cancellation request', who: 'ADMIN', key: true, body: adminDecideCancellation, result: object({ bookingId: id, cancellationId: id }) },
     { method: 'get', path: '/api/v1/admin/sagas', summary: 'List Saga instances', who: 'ADMIN', query: adminSagaSearch, paged: true, result: array(ref('Saga')) },
     { method: 'get', path: '/api/v1/admin/sagas/{id}', summary: 'Read Saga timeline and recovery', who: 'ADMIN', result: ref('Saga') },
     { method: 'post', path: '/api/v1/admin/sagas/{id}/recover', summary: 'Recover the current Saga step', who: 'ADMIN', key: true, body: adminRecover, code: 202, result: object({ sagaId: id, state: text, commandIds: array(id) }) }
@@ -92,8 +118,8 @@ function security(who) {
 function buildRoute(route) {
     const who = route.who ?? 'public';
     const params = [];
-    if (route.path.includes('{id}'))
-        params.push({ name: 'id', in: 'path', required: true, schema: id });
+    for (const [, name] of route.path.matchAll(/\{([^}]+)\}/g))
+        params.push({ name, in: 'path', required: true, schema: id });
     if (route.query) {
         const query = versionedBody(route.query);
         const required = query.required;
