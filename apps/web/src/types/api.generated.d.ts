@@ -211,6 +211,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/availability-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a weekly room calendar with linked bookings
+         * @description Role ADMIN. Maximum 7 nights and 20 rooms per page.
+         */
+        get: operations["getApiV1AdminAvailabilityCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quotes": {
         parameters: {
             query?: never;
@@ -507,6 +527,26 @@ export interface paths {
          * @description Role ADMIN.
          */
         get: operations["getApiV1AdminBookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/bookings/calendar-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read front desk status for confirmed calendar bookings
+         * @description Role ADMIN.
+         */
+        get: operations["getApiV1AdminBookingsCalendarStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -991,6 +1031,32 @@ export interface components {
                     date: string;
                     /** @enum {string} */
                     status: "AVAILABLE" | "HELD" | "BOOKED";
+                }[];
+            }[];
+        };
+        inventory_AdminAvailabilityCalendar: {
+            /** Format: date */
+            fromDate: string;
+            /** Format: date */
+            toDate: string;
+            /** @constant */
+            timezone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            today: string;
+            /** Format: date-time */
+            observedAt: string;
+            acceptingBookings: boolean;
+            rooms: {
+                /** Format: uuid */
+                roomId: string;
+                code: string;
+                capacity: number;
+                days: {
+                    /** Format: date */
+                    date: string;
+                    /** @enum {string} */
+                    status: "AVAILABLE" | "HELD" | "BOOKED";
+                    bookingId: string | null;
                 }[];
             }[];
         };
@@ -2471,6 +2537,124 @@ export interface operations {
                             total: number;
                         };
                     };
+                };
+            };
+            /** @description Resource unavailable to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Validation or required key error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Upstream unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Upstream timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+        };
+    };
+    getApiV1AdminAvailabilityCalendar: {
+        parameters: {
+            query: {
+                fromDate: string;
+                toDate: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["inventory_AdminAvailabilityCalendar"];
+                        meta: {
+                            /** Format: uuid */
+                            correlationId: string;
+                            page: number;
+                            pageSize: number;
+                            total: number;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthenticated or rejected credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
+                };
+            };
+            /** @description Role, scope or Origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["inventory_Error"];
                 };
             };
             /** @description Resource unavailable to the caller */
@@ -5326,6 +5510,123 @@ export interface operations {
                             page: number;
                             pageSize: number;
                             total: number;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthenticated or rejected credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Role, scope or Origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Resource unavailable to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Validation or required key error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Upstream unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+            /** @description Upstream timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["booking_Error"];
+                };
+            };
+        };
+    };
+    getApiV1AdminBookingsCalendarStatus: {
+        parameters: {
+            query: {
+                bookingIds: string;
+            };
+            header?: {
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Correlation-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            bookingId: string;
+                            /** @enum {string} */
+                            status: "UPCOMING" | "DUE" | "IN_HOUSE" | "CHECKED_OUT";
+                        }[];
+                        meta: {
+                            /** Format: uuid */
+                            correlationId: string;
                         };
                     };
                 };

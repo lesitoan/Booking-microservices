@@ -1,13 +1,34 @@
+import Link from "next/link";
 import type { AvailabilityCalendar } from "@/features/availability/api/availability-api";
+import type { components } from "@/types/api.generated";
 import { cn } from "@/lib/cn";
 import { dateLabel } from "@/lib/format";
-import { statusLabel } from "./admin-ui";
+import type { CalendarStayStatus } from "../api/admin-calendar-api";
+import { shortId, statusLabel } from "./admin-ui";
+
+const calendarColors = {
+  BOOKED: { label: "Đã đặt", color: "bg-blue-600" },
+  UPCOMING: { label: "Đã đặt, chưa đến giờ nhận phòng", color: "bg-blue-600" },
+  DUE: {
+    label: "Đã đến giờ nhận phòng, chưa check-in",
+    color: "bg-orange-600",
+  },
+  IN_HOUSE: { label: "Đang lưu trú", color: "bg-emerald-700" },
+  CHECKED_OUT: { label: "Đã trả phòng", color: "bg-slate-500" },
+  HELD: { label: "Giữ tạm", color: "bg-amber-400" },
+} as const;
+
+type Calendar =
+  | AvailabilityCalendar
+  | components["schemas"]["inventory_AdminAvailabilityCalendar"];
 
 export function AdminCalendarGrid({
   calendar,
+  bookingStatuses,
   onRoom,
 }: {
-  calendar: AvailabilityCalendar;
+  calendar: Calendar;
+  bookingStatuses?: ReadonlyMap<string, CalendarStayStatus>;
   onRoom?: (room: AvailabilityCalendar["rooms"][number]) => void;
 }) {
   const days = calendar.rooms[0]?.days ?? [];
@@ -55,34 +76,78 @@ export function AdminCalendarGrid({
                     room.code
                   )}
                 </th>
-                {room.days.map(({ date, status }) => (
-                  <td key={date} className="border-l border-[#dce5f2] p-2">
-                    <span
-                      title={statusLabel(status)}
-                      className={cn(
-                        "block h-4 w-full rounded-md",
-                        status === "BOOKED" && "bg-blue-600",
-                        status === "HELD" && "bg-amber-400",
+                {room.days.map((day, index) => {
+                  const { date, status } = day;
+                  const bookingId = "bookingId" in day ? day.bookingId : null;
+                  const displayStatus =
+                    status === "BOOKED" && bookingId
+                      ? (bookingStatuses?.get(bookingId) ?? status)
+                      : status;
+                  const display =
+                    displayStatus === "AVAILABLE"
+                      ? undefined
+                      : calendarColors[displayStatus];
+                  const label = display?.label ?? statusLabel(status);
+                  const detail = bookingId
+                    ? label + " · Đơn " + shortId(bookingId)
+                    : label;
+                  const bar = cn("block h-4 w-full rounded-md", display?.color);
+                  return (
+                    <td key={date} className="border-l border-[#dce5f2] p-2">
+                      {bookingId && display ? (
+                        <div className="relative">
+                          <Link
+                            href={"/admin/bookings/by-booking/" + bookingId}
+                            aria-label={
+                              detail +
+                              " · " +
+                              room.code +
+                              " · " +
+                              dateLabel(date)
+                            }
+                            className={cn(
+                              "group focus-visible:outline-2 focus-visible:outline-offset-2",
+                              bar,
+                            )}
+                            prefetch={false}
+                          >
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "pointer-events-none absolute bottom-full z-20 mb-1 hidden w-max max-w-[15rem] bg-slate-900 px-2 py-1 text-left text-xs text-white shadow-sm group-hover:block group-focus-visible:block",
+                                index >= days.length - 2 ? "right-0" : "left-0",
+                              )}
+                            >
+                              {detail}
+                            </span>
+                          </Link>
+                        </div>
+                      ) : (
+                        <span title={label} className={bar}>
+                          <span className="sr-only">{label}</span>
+                        </span>
                       )}
-                    >
-                      <span className="sr-only">{statusLabel(status)}</span>
-                    </span>
-                  </td>
-                ))}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[#41516a]">
-        <span className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-blue-600" aria-hidden />
-          Đã đặt
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-amber-400" aria-hidden />
-          Giữ tạm
-        </span>
+        {(bookingStatuses
+          ? (["UPCOMING", "DUE", "IN_HOUSE", "CHECKED_OUT", "HELD"] as const)
+          : (["BOOKED", "HELD"] as const)
+        ).map((status) => (
+          <span key={status} className="flex items-center gap-2">
+            <span
+              className={cn("size-2.5", calendarColors[status].color)}
+              aria-hidden
+            />
+            {calendarColors[status].label}
+          </span>
+        ))}
       </div>
     </>
   );

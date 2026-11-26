@@ -219,6 +219,22 @@ export class StayOperationsService {
     });
   }
 
+  async calendarStatus(bookingIds: string[]) {
+    const { rows } = await this.workflow.pool.query<{
+      bookingId: string;
+      status: 'UPCOMING' | 'DUE' | 'IN_HOUSE' | 'CHECKED_OUT';
+    }>(
+      `SELECT id AS "bookingId", CASE
+        WHEN checked_out_at IS NOT NULL THEN 'CHECKED_OUT'
+        WHEN checked_in_at IS NOT NULL THEN 'IN_HOUSE'
+        WHEN scheduled_check_in_at <= statement_timestamp() THEN 'DUE'
+        ELSE 'UPCOMING'
+      END AS status FROM bookings WHERE id=ANY($1::uuid[]) AND confirmed_at IS NOT NULL`,
+      [bookingIds],
+    );
+    return rows;
+  }
+
   private async audit(
     db: SqlSession,
     actor: string,

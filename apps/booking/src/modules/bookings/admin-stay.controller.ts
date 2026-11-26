@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
+  adminCalendarStatusSearch,
   adminCancelConfirmed,
   adminDecideCancellation,
   stayAdminSearch,
@@ -21,6 +22,11 @@ export class AdminStayController {
   async list(@Query(new ContractPipe(stayAdminSearch)) query: z.infer<typeof stayAdminSearch>) {
     const { items, ...meta } = await this.stays.list(query);
     return new Page(items, meta);
+  }
+
+  @Get('calendar-status')
+  calendarStatus(@Query(new ContractPipe(adminCalendarStatusSearch)) query: z.infer<typeof adminCalendarStatusSearch>) {
+    return this.stays.calendarStatus(query.bookingIds.split(','));
   }
 
   @Post(':id/check-in')

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
 import { adminRoomSearch, createRoom, dateRange, roomQuote, roomSearch, updatePrices, updateProperty, updateRoom } from '../dist/contracts/inventory.js';
-import { calendarSearch } from '../dist/modules/availability/availability.dto.js';
+import { adminCalendarSearch, calendarSearch } from '../dist/modules/availability/availability.dto.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const bool = { type: 'boolean' };
@@ -19,6 +19,9 @@ const object = (properties, required = Object.keys(properties)) => ({
     type: 'object', properties, required,
 });
 const nightly = object({ date, amount: moneyString });
+const calendarFields = { fromDate: date, toDate: date, timezone: { const: 'Asia/Ho_Chi_Minh' }, today: date, observedAt: dateTime, acceptingBookings: bool };
+const calendarRoom = { roomId: id, code: text, capacity: integer };
+const calendarDay = { date, status: { type: 'string', enum: ['AVAILABLE', 'HELD', 'BOOKED'] } };
 const schemas = {
     Error: object({
         error: object({ code: text, message: text, details: array({}) }), correlationId: id,
@@ -39,8 +42,11 @@ const schemas = {
     Prices: object({
         roomId: id, fromDate: date, toDate: date, basePrice: moneyString, overrides: array(nightly), version: integer, affectedDays: integer,
     }, ['roomId', 'fromDate', 'toDate', 'basePrice', 'overrides', 'version']),
-    AvailabilityCalendar: object({ fromDate: date, toDate: date, timezone: { const: 'Asia/Ho_Chi_Minh' }, today: date, observedAt: dateTime, acceptingBookings: bool,
-        rooms: array(object({ roomId: id, code: text, capacity: integer, days: array(object({ date, status: { type: 'string', enum: ['AVAILABLE', 'HELD', 'BOOKED'] } })) })),
+    AvailabilityCalendar: object({
+        ...calendarFields, rooms: array(object({ ...calendarRoom, days: array(object(calendarDay)) })),
+    }),
+    AdminAvailabilityCalendar: object({
+        ...calendarFields, rooms: array(object({ ...calendarRoom, days: array(object({ ...calendarDay, bookingId: nullable(id) })) })),
     }),
     Health: object({ status: { enum: ['UP', 'DOWN'] } })
 };
@@ -52,6 +58,7 @@ const routes = [
         result: object({ rooms: array(ref('Room')), availabilityCheckedAt: dateTime }, ['rooms']) },
     { method: 'get', path: '/api/v1/rooms/{id}', summary: 'Read a room', result: ref('Room') },
     { method: 'get', path: '/api/v1/availability-calendar', summary: 'Read anonymous daily room availability', query: calendarSearch, paged: true, result: ref('AvailabilityCalendar'), description: 'Public projection of Inventory reservations: active rooms, unexpired holds and confirmed nights; excludes checkout. Does not expose booking/reservation IDs or customer information. Maximum 42 days and 20 rooms per page. Availability can change before a hold is accepted.' },
+    { method: 'get', path: '/api/v1/admin/availability-calendar', summary: 'Read a weekly room calendar with linked bookings', who: 'ADMIN', query: adminCalendarSearch, paged: true, result: ref('AdminAvailabilityCalendar'), description: 'Maximum 7 nights and 20 rooms per page.' },
     { method: 'post', path: '/api/v1/quotes', summary: 'Price a stay for two minutes', who: 'CUSTOMER', body: roomQuote, code: 201, result: ref('Quote') },
     { method: 'get', path: '/api/v1/admin/property', summary: 'Read property settings', who: 'ADMIN', result: ref('Property') },
     { method: 'patch', path: '/api/v1/admin/property', summary: 'Update property settings', who: 'ADMIN', version: true, body: updateProperty, result: ref('Property') },

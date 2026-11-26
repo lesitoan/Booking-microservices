@@ -6,7 +6,7 @@ import type { CalendarReservation } from '../../domain/availability';
 import type { CalendarSearch } from './availability.dto';
 
 type CalendarRoom = { roomId: string; code: string; capacity: number };
-type Reservation = CalendarReservation & { roomId: string };
+export type CalendarReservationRow = CalendarReservation & { roomId: string; bookingId: string };
 
 @Injectable()
 export class AvailabilityRepository {
@@ -26,10 +26,12 @@ export class AvailabilityRepository {
         "coalesce(jsonb_agg(to_jsonb(selected) ORDER BY selected.code, selected.\"roomId\"), '[]') AS rooms " +
         'FROM (SELECT * FROM eligible ORDER BY code, "roomId" LIMIT $1 OFFSET $2) selected',
         [query.pageSize, (query.page - 1) * query.pageSize]);
-      const { rows: reservations } = await transaction.query<Reservation>(
-        'SELECT room_id AS "roomId", check_in::text AS "checkIn", check_out::text AS "checkOut", state, expires_at AS "expiresAt" ' +
-        'FROM reservations WHERE room_id=ANY($1::uuid[]) AND stay && daterange($2::date,$3::date,\'[)\') ' +
-        "AND (state='CONFIRMED' OR (state='HELD' AND expires_at>$4))",
+      const { rows: reservations } = await transaction.query<CalendarReservationRow>(
+        'SELECT r.room_id AS "roomId", i.booking_id AS "bookingId", r.check_in::text AS "checkIn", ' +
+        'r.check_out::text AS "checkOut", r.state, r.expires_at AS "expiresAt" ' +
+        'FROM reservations r JOIN reservation_intents i ON i.id=r.id ' +
+        'WHERE r.room_id=ANY($1::uuid[]) AND r.stay && daterange($2::date,$3::date,\'[)\') ' +
+        "AND (r.state='CONFIRMED' OR (r.state='HELD' AND r.expires_at>$4))",
         [page.rooms.map(room => room.roomId), query.fromDate, query.toDate, snapshot.observedAt]);
       return { ...snapshot, ...page, reservations };
     });

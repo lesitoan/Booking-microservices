@@ -60,3 +60,12 @@ export const adminDecideCancellation = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('APPROVE'), reason: adminCancellationReason.optional() }),
   z.strictObject({ decision: z.literal('REJECT'), reason: adminCancellationReason }),
 ]);
+
+// One page of the admin calendar can contain at most 20 rooms × 7 nights.
+const maxCalendarBookings = 140;
+export const adminCalendarStatusSearch = z.strictObject({
+  bookingIds: z.string().min(36).max(maxCalendarBookings * 37 - 1).refine(
+    (value) => value.split(',').every((id) => uuid.safeParse(id).success),
+    { message: 'Provide comma-separated booking IDs from one calendar page.' },
+  ),
+});

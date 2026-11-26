@@ -22,3 +22,20 @@ test('public range and pagination are bounded, strict and calendar-date validate
  for(const input of [{...valid,toDate:'2026-11-01'},{...valid,toDate:'2026-12-14'},{...valid,pageSize:21},{...valid,ownerId:'private'},{...valid,fromDate:'2026-02-30'}])assert.equal(calendarSearch.safeParse(input).success,false);
  assert.throws(()=>calendarDays('2026-11-01','2027-01-01'),/42/);
 });
+
+
+test('admin links each occupied night to its booking while public availability omits IDs', () => {
+  const { projectAdminCalendar } = require('../dist/domain/availability.js');
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+  const now = new Date('2026-11-27T00:00:00Z');
+  const reservations = [
+    { bookingId: 'confirmed', checkIn: days[0], checkOut: days[2], state: 'CONFIRMED', expiresAt: null },
+    { bookingId: 'hold', checkIn: days[2], checkOut: days[3], state: 'HELD', expiresAt: '2026-11-27T00:05:00Z' },
+    { bookingId: 'expired', checkIn: days[3], checkOut: '2026-12-05', state: 'HELD', expiresAt: now },
+  ];
+  const expected = ['BOOKED', 'BOOKED', 'HELD', 'AVAILABLE'];
+  assert.deepEqual(projectAdminCalendar(days, reservations, now), days.map((date, i) => ({
+    date, status: expected[i], bookingId: ['confirmed', 'confirmed', 'hold', null][i],
+  })));
+  assert.deepEqual(projectCalendar(days, reservations, now), days.map((date, i) => ({ date, status: expected[i] })));
+});

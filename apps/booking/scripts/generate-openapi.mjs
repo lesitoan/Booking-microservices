@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
-import { adminCancelConfirmed, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
+import { adminCalendarStatusSearch, adminCancelConfirmed, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const integer = { type: 'integer' };
@@ -75,6 +75,7 @@ const routes = [
     { method: 'post', path: '/api/v1/bookings/{id}/cancel', summary: 'Cancel a booking before payment', who: 'CUSTOMER', key: true, body: cancellation, code: 202, result: ref('BookingAccepted'), optionalBody: true },
     { method: 'post', path: '/api/v1/bookings/{id}/cancellations', summary: 'Request cancellation of a confirmed booking', who: 'CUSTOMER', key: true, body: requestConfirmedCancellation, result: object({ bookingId: id, cancellationId: id }) },
     { method: 'get', path: '/api/v1/admin/bookings', summary: 'List arrivals, departures, current stays or cancellation requests', who: 'ADMIN', query: stayAdminSearch, paged: true, result: array(ref('Booking')) },
+    { method: 'get', path: '/api/v1/admin/bookings/calendar-status', summary: 'Read front desk status for confirmed calendar bookings', who: 'ADMIN', query: adminCalendarStatusSearch, result: array(object({ bookingId: id, status: { type: 'string', enum: ['UPCOMING', 'DUE', 'IN_HOUSE', 'CHECKED_OUT'] } })) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/check-in', summary: 'Record actual guest arrival', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/check-out', summary: 'Record actual guest departure', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/cancel', summary: 'Cancel a confirmed reservation as an administrator', who: 'ADMIN', key: true, body: adminCancelConfirmed, result: object({ bookingId: id, cancellationId: id }) },

@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-range-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
+import { QueryError } from "@/components/feedback/query-state";
+import type { AvailabilityCalendar } from "@/features/availability/api/availability-api";
 import {
-  useAvailabilityCalendarQuery,
-  type AvailabilityCalendar,
-} from "@/features/availability/api/availability-api";
+  useAdminAvailabilityCalendarQuery,
+  useAdminCalendarStatusesQuery,
+} from "../api/admin-calendar-api";
 import { todayInProperty } from "@/features/catalog/lib/stay-search";
 import { dateLabel, instantLabel } from "@/lib/format";
 import {
@@ -91,12 +93,34 @@ export function AdminCalendar() {
     AvailabilityCalendar["rooms"][number] | null
   >(null);
   const toDate = shiftDay(fromDate, 7);
-  const query = useAvailabilityCalendarQuery(
+  const query = useAdminAvailabilityCalendarQuery(
     { fromDate, toDate, page, pageSize: 12 },
     {
       pollingInterval: 30000,
       skipPollingIfUnfocused: true,
     },
+  );
+
+  const confirmedBookingIds = new Set<string>();
+  for (const room of query.currentData?.data.rooms ?? []) {
+    for (const day of room.days) {
+      if (day.status === "BOOKED" && day.bookingId)
+        confirmedBookingIds.add(day.bookingId);
+    }
+  }
+  const statusQuery = useAdminCalendarStatusesQuery(
+    [...confirmedBookingIds].sort().join(","),
+    {
+      skip: confirmedBookingIds.size === 0,
+      pollingInterval: 30000,
+      skipPollingIfUnfocused: true,
+    },
+  );
+  const bookingStatuses = new Map(
+    (statusQuery.currentData ?? []).map(({ bookingId, status }) => [
+      bookingId,
+      status,
+    ]),
   );
 
   function showDate(value: string) {
@@ -139,7 +163,17 @@ export function AdminCalendar() {
         >
           {({ data, meta }) => (
             <div className="space-y-4">
-              <AdminCalendarGrid calendar={data} onRoom={setRoom} />
+              {statusQuery.error && (
+                <QueryError
+                  error={statusQuery.error}
+                  retry={statusQuery.refetch}
+                />
+              )}
+              <AdminCalendarGrid
+                calendar={data}
+                bookingStatuses={bookingStatuses}
+                onRoom={setRoom}
+              />
               <Pagination
                 {...meta}
                 onChange={setPage}
