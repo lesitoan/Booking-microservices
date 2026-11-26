@@ -20,7 +20,8 @@ export function useAvailabilityCalendar() {
   const view: CalendarView =
     params.get("calendarView") === "week" ? "week" : "month";
   const parsed = z.iso.date().safeParse(params.get("calendarDate"));
-  const anchor = parsed.success ? parsed.data : todayInProperty();
+  const today = todayInProperty();
+  const anchor = parsed.success && parsed.data >= today ? parsed.data : today;
   const requested = Number(params.get("calendarPage") || 1);
   const page =
     Number.isInteger(requested) && requested > 0 && requested <= 100000
@@ -31,8 +32,10 @@ export function useAvailabilityCalendar() {
       ? startOfMonth(parseISO(anchor))
       : startOfWeek(parseISO(anchor), { weekStartsOn: 1 });
   const end = view === "month" ? addMonths(start, 1) : addDays(start, 7);
-  const fromDate = format(start, "yyyy-MM-dd"),
-    toDate = format(end, "yyyy-MM-dd");
+  const periodStart = format(start, "yyyy-MM-dd");
+  const fromDate = periodStart < today ? today : periodStart;
+  const toDate = format(end, "yyyy-MM-dd");
+  const canGoBack = periodStart > today;
   const query = useAvailabilityCalendarQuery(
     { fromDate, toDate, page, pageSize: 12 },
     { pollingInterval: 30000, skipPollingIfUnfocused: true },
@@ -49,22 +52,20 @@ export function useAvailabilityCalendar() {
     router.replace("/?" + next.toString(), { scroll: false });
   }
   function move(direction: number) {
-    update({
-      anchor: format(
-        view === "month"
-          ? addMonths(parseISO(anchor), direction)
-          : addWeeks(parseISO(anchor), direction),
-        "yyyy-MM-dd",
-      ),
-    });
+    if (direction < 0 && !canGoBack) return;
+    const target =
+      view === "month"
+        ? addMonths(start, direction)
+        : addWeeks(start, direction);
+    const date = format(target, "yyyy-MM-dd");
+    update({ anchor: date < today ? today : date });
   }
   return {
     view,
     page,
     query,
     data: query.currentData,
-    fromDate,
-    toDate,
+    canGoBack,
     title:
       view === "month"
         ? format(start, "'Tháng' MM/yyyy")
@@ -74,7 +75,7 @@ export function useAvailabilityCalendar() {
     setView: (value: CalendarView) => update({ view: value }),
     previous: () => move(-1),
     next: () => move(1),
-    today: () => update({ anchor: todayInProperty() }),
+    today: () => update({ anchor: today }),
     setPage: (value: number) => update({ page: value }),
   };
 }

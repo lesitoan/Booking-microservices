@@ -1,31 +1,21 @@
 "use client";
-import { useCalendarScroll } from "../hooks/use-calendar-scroll";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { vi } from "date-fns/locale";
-import { Users } from "lucide-react";
+import { Users, X } from "lucide-react";
 import type { AvailabilityCalendar } from "../api/availability-api";
 import { roomFilterParams } from "@/features/catalog/lib/stay-search";
 import { cn } from "@/lib/cn";
-const labels = {
-  AVAILABLE: "Còn trống",
-  HELD: "Khách đang đặt",
-  BOOKED: "Đã đặt",
-};
 export function AvailabilityTable({
   calendar,
 }: {
   calendar: AvailabilityCalendar;
 }) {
-  const scrollRef = useCalendarScroll(
-    calendar.fromDate,
-    calendar.toDate,
-    calendar.today,
-  );
-  const dates = calendar.rooms[0]?.days.map((day) => day.date) || [];
+  const dates = (calendar.rooms[0]?.days ?? [])
+    .map(({ date }, index) => ({ date, index }))
+    .filter(({ date }) => date >= calendar.today);
   return (
     <div
-      ref={scrollRef}
       role="region"
       aria-label="Bảng lịch phòng theo ngày, có thể cuộn ngang"
       tabIndex={0}
@@ -33,8 +23,9 @@ export function AvailabilityTable({
     >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <caption className="sr-only">
-          Trạng thái phòng theo từng đêm, từ {calendar.fromDate} đến trước{" "}
-          {calendar.toDate}. Chọn ô còn trống để xem phòng.
+          Trạng thái phòng theo từng đêm, từ{" "}
+          {dates[0]?.date ?? calendar.fromDate} đến trước {calendar.toDate}.
+          Chọn ô còn trống để xem phòng.
         </caption>
         <thead>
           <tr>
@@ -65,7 +56,7 @@ export function AvailabilityTable({
           </tr>
         </thead>
         <tbody>
-          {dates.map((date, index) => (
+          {dates.map(({ date, index }) => (
             <tr key={date} data-calendar-date={date}>
               <th
                 scope="row"
@@ -92,39 +83,25 @@ export function AvailabilityTable({
               </th>
               {calendar.rooms.map((room) => {
                 const status = room.days[index]?.status;
-                const past = date < calendar.today;
                 const withinWindow =
                   (Date.parse(date) - Date.parse(calendar.today)) / 86400000 <=
                   365;
                 const available =
                   status === "AVAILABLE" &&
-                  !past &&
                   withinWindow &&
                   calendar.acceptingBookings;
-                const label =
+                const unavailableReason =
                   status === "BOOKED"
-                    ? labels.BOOKED
+                    ? "Phòng đã có khách đặt"
                     : status === "HELD"
-                      ? labels.HELD
-                      : past
-                        ? "Đã qua"
-                        : !withinWindow
-                          ? "Chưa mở"
-                          : !calendar.acceptingBookings
-                            ? "Tạm đóng"
-                            : status
-                              ? labels[status]
-                              : "—";
-                const className = cn(
-                  "flex min-h-10 min-w-20 items-center justify-center rounded-md border px-2 text-xs font-medium whitespace-nowrap",
-                  status === "BOOKED"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : status === "HELD"
-                      ? "border-warning/20 bg-warning-bg text-warning"
-                      : available
-                        ? "border-border-strong bg-surface text-muted transition-colors hover:border-primary hover:bg-primary-light hover:text-primary"
-                        : "border-transparent bg-background text-muted",
-                );
+                      ? "Phòng đang được giữ"
+                      : !withinWindow
+                        ? "Chưa mở đặt"
+                        : !calendar.acceptingBookings
+                          ? "Tạm đóng"
+                          : "Không khả dụng";
+                const cellClass =
+                  "flex min-h-10 min-w-20 items-center justify-center border px-2 text-xs font-medium whitespace-nowrap";
                 return (
                   <td
                     key={room.roomId}
@@ -143,23 +120,32 @@ export function AvailabilityTable({
                               .slice(0, 10),
                           }).toString()
                         }
-                        className={className}
+                        className={cn(
+                          cellClass,
+                          "border-success/20 bg-success-bg text-success transition-colors hover:border-success hover:bg-success/15",
+                        )}
                         aria-label={
                           "Chọn phòng " +
                           room.code +
                           ", đêm " +
                           format(parseISO(date), "dd/MM/yyyy")
                         }
-                        title={room.code + " · " + date + " · " + label}
+                        title={room.code + " · " + date + " · Còn trống"}
                       >
-                        {label}
+                        Còn trống
                       </Link>
                     ) : (
                       <span
-                        className={className}
-                        title={room.code + " · " + date + " · " + label}
+                        className={cn(
+                          cellClass,
+                          "border-gray-200 bg-gray-200 text-gray-600",
+                        )}
+                        title={
+                          room.code + " · " + date + " · " + unavailableReason
+                        }
                       >
-                        {label}
+                        <X size={16} aria-hidden />
+                        <span className="sr-only">{unavailableReason}</span>
                       </span>
                     )}
                   </td>

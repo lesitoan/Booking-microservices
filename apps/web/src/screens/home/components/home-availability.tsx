@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { SectionHeading } from "./section-heading";
 import { useAvailabilityCalendar } from "@/features/availability/hooks/use-availability-calendar";
@@ -52,6 +53,7 @@ export function HomeAvailability() {
           <Button
             size="icon"
             aria-label={model.view === "month" ? "Tháng trước" : "Tuần trước"}
+            disabled={!model.canGoBack}
             onClick={model.previous}
           >
             <ChevronLeft />
@@ -67,20 +69,20 @@ export function HomeAvailability() {
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
         <span className="flex items-center gap-2">
-          <span className="size-3 rounded-sm border border-border-strong bg-surface" />
+          <span
+            className="size-4 border border-success/25 bg-success-bg"
+            aria-hidden
+          />
           Còn trống
         </span>
         <span className="flex items-center gap-2">
-          <span className="size-3 rounded-sm bg-primary" />
-          Đã đặt
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="size-3 rounded-sm border border-warning/25 bg-warning-bg" />
-          Khách đang đặt
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="size-3 rounded-sm bg-background" />
-          Đã qua / chưa mở
+          <span
+            className="grid size-4 place-items-center bg-gray-200 text-gray-600"
+            aria-hidden
+          >
+            <X size={12} />
+          </span>
+          Không khả dụng
         </span>
       </div>
       {model.query.error ? (
@@ -88,7 +90,10 @@ export function HomeAvailability() {
       ) : !model.data ? (
         <Loading label="Đang tải lịch phòng..." />
       ) : model.data.data.rooms.length ? (
-        <AvailabilityTable calendar={model.data.data} />
+        <AvailabilityTable
+          key={model.data.data.fromDate}
+          calendar={model.data.data}
+        />
       ) : (
         <Empty title="Chưa có phòng trong lịch này">
           Chọn trang khác hoặc quay lại sau.
