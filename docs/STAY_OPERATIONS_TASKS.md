@@ -10,7 +10,7 @@ Admin có thể hủy trực tiếp đơn đã xác nhận và chưa nhận phò
 
 ## Các mốc triển khai
 
-- [ ] **L01 — Migration Booking.** Thêm giờ dự kiến và giờ thực tế, điền giờ dự kiến cho đơn cũ theo ngày lưu trú và múi giờ Việt Nam. Thêm bảng yêu cầu hủy và ràng buộc chống hai yêu cầu đang chờ trên một đơn. Kiểm tra chạy mới, nâng cấp từ dữ liệu cũ và chạy lại trên PostgreSQL local.
+- [x] **L01 — Migration Booking.** Thêm giờ dự kiến và giờ thực tế, điền giờ dự kiến cho đơn cũ theo ngày lưu trú và múi giờ Việt Nam. Thêm bảng yêu cầu hủy và ràng buộc chống hai yêu cầu đang chờ trên một đơn. Kiểm tra chạy mới, nâng cấp từ dữ liệu cũ và chạy lại trên PostgreSQL local.
 - [ ] **L02 — Booking và Gateway.** Tính quyền thao tác và số tiền hoàn trên backend. Thêm API khách gửi yêu cầu, admin duyệt hoặc từ chối, hủy trực tiếp, nhận và trả phòng. Khóa dòng booking khi thay đổi để xử lý yêu cầu đồng thời. Dùng audit và idempotency hiện có.
 - [ ] **L03 — Inventory và Payment.** Bổ sung lệnh giải phóng phòng dành cho hủy đơn đã xác nhận. Sau khi có kết quả giải phóng, Booking mới yêu cầu Payment hoàn theo khoản thu gốc. Hoàn 0% kết thúc ở Booking. Hoàn 80% và 100% dùng worker và khóa chống trùng hiện có. Kết quả hoàn tiền được cập nhật riêng với trạng thái hủy.
 - [ ] **L04 — Web khách và admin.** Khách xem hạn, số tiền, lý do và trạng thái hủy/hoàn. Admin có bộ lọc lưu trú và chờ duyệt, xác nhận thao tác trên chi tiết đơn. Cập nhật OpenAPI và tạo lại kiểu dữ liệu web.

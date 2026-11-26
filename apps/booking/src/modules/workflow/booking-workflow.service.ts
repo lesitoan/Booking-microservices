@@ -11,6 +11,7 @@ import { ApiError } from '../../platform/http';
 
 import { enqueue } from '../../platform/messaging';
 import { type SagaState } from '../../domain/booking';
+import { scheduledStay } from '../../domain/stay';
 import { Participants } from '../participants/participants.service';
 import { applyRefund, issueRefunds, stageRecovery } from './recovery.repository';
 
@@ -90,6 +91,7 @@ export class BookingWorkflowService {
         room_id: snapshot.roomId,
         attempt_id: attemptId,
         snapshot,
+        ...scheduledStay(snapshot.checkIn, snapshot.checkOut),
         state: 'PENDING_HOLD',
       })
       .orIgnore()

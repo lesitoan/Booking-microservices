@@ -40,6 +40,14 @@ export class BookingEntity {
   instructions_closed!: boolean;
   @Column({ name: 'confirmed_at', type: 'timestamptz', nullable: true })
   confirmed_at!: Date | null;
+  @Column({ name: 'scheduled_check_in_at', type: 'timestamptz' })
+  scheduled_check_in_at!: Date;
+  @Column({ name: 'scheduled_check_out_at', type: 'timestamptz' })
+  scheduled_check_out_at!: Date;
+  @Column({ name: 'checked_in_at', type: 'timestamptz', nullable: true })
+  checked_in_at!: Date | null;
+  @Column({ name: 'checked_out_at', type: 'timestamptz', nullable: true })
+  checked_out_at!: Date | null;
   @Column({ name: 'version', type: 'integer', default: 1 })
   version!: number;
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'clock_timestamp()' })
