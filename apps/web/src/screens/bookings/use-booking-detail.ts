@@ -12,12 +12,17 @@ import { useCountdown } from "@/hooks/use-countdown";
 export function useBookingDetail(id: string) {
   const select = useMemo(() => bookingsApi.endpoints.booking.select(id), [id]);
   const cached = useAppSelector(select);
+  const cancellation = cached.data?.stay?.cancellation;
   const booking = useBookingQuery(id, {
     pollingInterval: cached.error
       ? 10000
-      : !cached.data || activeWorkflow(cached.data.state)
+      : !cached.data ||
+          activeWorkflow(cached.data.state) ||
+          cancellation?.refundState === "PENDING"
         ? 2000
-        : 0,
+        : cancellation?.status === "PENDING" || cached.data.stay?.customerRefund
+          ? 10000
+          : 0,
     skipPollingIfUnfocused: true,
     refetchOnMountOrArgChange: true,
   });

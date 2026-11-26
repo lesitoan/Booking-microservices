@@ -1,6 +1,6 @@
 import type { Booking } from "../api/bookings-api";
 import { Card } from "@/components/ui/card";
-import { dateLabel, money } from "@/lib/format";
+import { dateLabel, instantLabel, money } from "@/lib/format";
 export function BookingSummary({ booking }: { booking: Booking }) {
   const value = booking.snapshot;
   return (
@@ -9,12 +9,32 @@ export function BookingSummary({ booking }: { booking: Booking }) {
       <dl className="space-y-3 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-muted">Nhận phòng</dt>
-          <dd>{dateLabel(value.checkIn)}</dd>
+          <dd>
+            {booking.scheduledCheckInAt
+              ? instantLabel(booking.scheduledCheckInAt)
+              : dateLabel(value.checkIn)}
+          </dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-muted">Trả phòng</dt>
-          <dd>{dateLabel(value.checkOut)}</dd>
+          <dd>
+            {booking.scheduledCheckOutAt
+              ? instantLabel(booking.scheduledCheckOutAt)
+              : dateLabel(value.checkOut)}
+          </dd>
         </div>
+        {booking.checkedInAt && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted">Đã nhận phòng lúc</dt>
+            <dd>{instantLabel(booking.checkedInAt)}</dd>
+          </div>
+        )}
+        {booking.checkedOutAt && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted">Đã trả phòng lúc</dt>
+            <dd>{instantLabel(booking.checkedOutAt)}</dd>
+          </div>
+        )}
         <div className="flex justify-between gap-3">
           <dt className="text-muted">Số khách</dt>
           <dd>

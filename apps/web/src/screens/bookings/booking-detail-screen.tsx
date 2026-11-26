@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useBookingDetail } from "./use-booking-detail";
 import { SessionGate } from "@/features/auth/components/session-gate";
+import { BookingCancellation } from "@/features/bookings/components/booking-cancellation";
 import { BookingSummary } from "@/features/bookings/components/booking-summary";
 import { FinancialSummary } from "@/features/bookings/components/financial-summary";
 import { PaymentPanel } from "@/features/payments/components/payment-panel";
@@ -174,6 +175,7 @@ function BookingDetail({ id }: { id: string }) {
               )}
             </div>
           </Card>
+          {value.stay && <BookingCancellation booking={value} />}
           {value.attemptId && value.allowedActions.includes("VIEW_PAYMENT") && (
             <PaymentPanel
               key={value.attemptId}

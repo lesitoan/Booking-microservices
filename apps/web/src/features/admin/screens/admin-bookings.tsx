@@ -26,6 +26,8 @@ import {
   statusLabel,
 } from "../components/admin-ui";
 import { ReasonAction } from "../components/reason-action";
+import { AdminStayActions } from "../components/admin-stay-actions";
+import { AdminStayList } from "../components/admin-stay-list";
 
 const sagaStates = [
   "NEEDS_ATTENTION",
@@ -65,6 +67,10 @@ const stepNames: Record<string, string> = {
   "ReservationConfirmed.v1": "Đã xác nhận phòng",
   "ReservationConfirmationRejected.v1": "Xác nhận phòng bị từ chối",
   "ReleaseReservation.v1": "Yêu cầu giải phóng phòng",
+  "CancelConfirmedReservation.v1": "Hủy phòng đã xác nhận",
+  "ConfirmedReservationCancelled.v1": "Đã mở lại lịch phòng",
+  "ConfirmedReservationCancellationRejected.v1": "Hủy phòng cần kiểm tra",
+  "RefundCancelledBooking.v1": "Hoàn tiền cho đơn đã hủy",
   "ReservationClosed.v1": "Đã đóng lượt giữ",
   "ReservationReleaseRejected.v1": "Giải phóng phòng bị từ chối",
   "ReservationExpired.v1": "Lượt giữ phòng hết hạn",
@@ -80,13 +86,50 @@ const stepNames: Record<string, string> = {
   ADMIN_RECOVER: "Quản trị viên yêu cầu phục hồi",
 };
 
+const stayViews = [
+  { value: "ALL", label: "Tất cả đơn" },
+  { value: "ARRIVING_TODAY", label: "Khách đến hôm nay" },
+  { value: "IN_HOUSE", label: "Đang lưu trú" },
+  { value: "DEPARTING_TODAY", label: "Khách trả hôm nay" },
+  { value: "CANCELLATION_REQUESTS", label: "Chờ duyệt hủy" },
+] as const;
+
 export function AdminBookings() {
+  const [view, setView] = useState<(typeof stayViews)[number]["value"]>("ALL");
+  return (
+    <>
+      <AdminHeading title="Đặt phòng" />
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-label="Bộ lọc lưu trú"
+      >
+        {stayViews.map(({ value, label }) => (
+          <Button
+            key={value}
+            aria-pressed={view === value}
+            variant={view === value ? "primary" : "outline"}
+            onClick={() => setView(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {view === "ALL" ? (
+        <AllBookings />
+      ) : (
+        <AdminStayList key={view} view={view} />
+      )}
+    </>
+  );
+}
+
+function AllBookings() {
   const [state, setState] = useState<SagaFilter>();
   const [page, setPage] = useState(1);
   const query = useAdminSagasQuery({ page, pageSize: 12, state });
   return (
     <>
-      <AdminHeading title="Đặt phòng" />
       <Card className="space-y-4 border-[#dfe7f3]">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="min-w-0">
@@ -306,7 +349,10 @@ export function AdminSagaDetail({ id }: { id: string }) {
 }
 
 export function AdminBookingDetail({ id }: { id: string }) {
-  const query = useBookingQuery(id);
+  const query = useBookingQuery(id, {
+    pollingInterval: 5000,
+    skipPollingIfUnfocused: true,
+  });
   return (
     <>
       <Link
@@ -338,6 +384,7 @@ export function AdminBookingDetail({ id }: { id: string }) {
               )}
             </Card>
             <BookingSummary booking={booking} />
+            <AdminStayActions booking={booking} />
           </div>
         )}
       </AdminData>

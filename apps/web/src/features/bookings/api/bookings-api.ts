@@ -2,6 +2,7 @@ import { baseApi } from "@/store/api/base-api";
 import type { components } from "@/types/api.generated";
 import type { Meta } from "@/features/catalog/api/catalog-api";
 export type Booking = components["schemas"]["booking_Booking"];
+export type BookingDetail = components["schemas"]["booking_BookingDetail"];
 export type Accepted = components["schemas"]["booking_BookingAccepted"];
 export const bookingsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -23,10 +24,30 @@ export const bookingsApi = baseApi.injectEndpoints({
       }),
       providesTags: ["Bookings"],
     }),
-    booking: build.query<Booking, string>({
+    booking: build.query<BookingDetail, string>({
       query: (id) => "/bookings/" + id,
-      transformResponse: (response: { data: Booking }) => response.data,
+      transformResponse: (response: { data: BookingDetail }) => response.data,
       providesTags: ["Bookings"],
+    }),
+    requestBookingCancellation: build.mutation<
+      { bookingId: string; cancellationId: string },
+      {
+        id: string;
+        key: string;
+        expectedRefundPercent: 80 | 100;
+        reason?: string;
+      }
+    >({
+      query: ({ id, key, ...body }) => ({
+        url: "/bookings/" + id + "/cancellations",
+        method: "POST",
+        body,
+        headers: { "Idempotency-Key": key },
+      }),
+      transformResponse: (response: {
+        data: { bookingId: string; cancellationId: string };
+      }) => response.data,
+      invalidatesTags: ["Bookings"],
     }),
     createBooking: build.mutation<Accepted, { quoteId: string; key: string }>({
       query: ({ quoteId, key }) => ({
@@ -56,6 +77,7 @@ export const bookingsApi = baseApi.injectEndpoints({
 export const {
   useBookingFeedInfiniteQuery,
   useBookingQuery,
+  useRequestBookingCancellationMutation,
   useCreateBookingMutation,
   useBookingActionMutation,
 } = bookingsApi;

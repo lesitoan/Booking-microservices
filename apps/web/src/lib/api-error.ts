@@ -21,6 +21,12 @@ const messages: Record<string, string> = {
     "Phòng vừa được người khác giữ. Vui lòng chọn phòng hoặc ngày khác.",
   QUOTE_EXPIRED: "Báo giá đã hết hạn. Vui lòng lấy báo giá mới.",
   QUOTE_ALREADY_USED: "Báo giá đã được dùng. Hãy xem lại lịch sử đặt phòng.",
+  INVALID_STATE:
+    "Trạng thái hiện tại không cho phép thao tác này. Vui lòng tải lại đơn.",
+  CANCELLATION_PENDING: "Đơn đang có yêu cầu hủy chờ duyệt.",
+  CANCELLATION_WINDOW_CLOSED: "Đơn đã hết thời hạn gửi yêu cầu hủy.",
+  CANCELLATION_TERMS_CHANGED:
+    "Số tiền hoàn đã đổi. Vui lòng xem lại trước khi gửi yêu cầu.",
   VERSION_CONFLICT: "Dữ liệu vừa thay đổi. Vui lòng tải lại trước khi lưu.",
   REQUEST_IN_PROGRESS: "Yêu cầu đang được xử lý. Vui lòng chờ rồi thử lại.",
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",

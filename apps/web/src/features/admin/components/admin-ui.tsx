@@ -167,6 +167,7 @@ const reasons: Record<string, string> = {
   REFUND_UNCERTAIN: "Chưa xác định được kết quả hoàn tiền",
   OUTGOING_IGNORED: "Giao dịch tiền ra không dùng để xác nhận đặt phòng",
   CUSTOMER_CANCELLED: "Khách đã hủy yêu cầu",
+  CONFIRMED_BOOKING_CANCELLED: "Hủy đơn đã xác nhận",
   QUOTE_SNAPSHOT_MISMATCH: "Thông tin giữ phòng không khớp báo giá",
   INTENT_CLOSED: "Yêu cầu giữ phòng đã đóng",
   QUOTE_EXPIRED: "Báo giá đã hết hạn",
