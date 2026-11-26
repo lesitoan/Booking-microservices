@@ -1,13 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useBookingsQuery } from "@/features/bookings/api/bookings-api";
+import { useBookingFeedInfiniteQuery } from "@/features/bookings/api/bookings-api";
 import { bookingLabels, statusTone } from "@/features/bookings/lib/status";
 import { SessionGate } from "@/features/auth/components/session-gate";
 import { Loading, Empty, QueryError } from "@/components/feedback/query-state";
-import { Pagination } from "@/components/ui/pagination";
 import { Card } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import { dateLabel, money } from "@/lib/format";
@@ -21,20 +20,26 @@ export function BookingsScreen() {
 function BookingsList() {
   const params = useSearchParams();
   const router = useRouter();
-  const page = Math.max(1, Number(params.get("page")) || 1);
   const state = params.get("state") || "";
   const validState = Object.hasOwn(bookingLabels, state) ? state : undefined;
-  const query = useBookingsQuery(
-    { page, state: validState },
+  const query = useBookingFeedInfiniteQuery(
+    { state: validState },
     { refetchOnMountOrArgChange: true },
   );
-  const move = (p: number, s = state) =>
+  const feed = query.currentData;
+  const bookings = [
+    ...new Map(
+      feed?.pages.flatMap(({ data }) =>
+        data.map((booking) => [booking.bookingId, booking] as const),
+      ),
+    ).values(),
+  ];
+  const total = feed?.pages.at(-1)?.meta.total ?? 0;
+  const setFilter = (state: string) =>
     router.push(
-      "/bookings?" +
-        new URLSearchParams({
-          page: String(p),
-          ...(s ? { state: s } : {}),
-        }).toString(),
+      state === "ALL"
+        ? "/bookings"
+        : "/bookings?" + new URLSearchParams({ state }).toString(),
     );
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6">
@@ -48,7 +53,7 @@ function BookingsList() {
             id="booking-filter"
             label="Lọc trạng thái"
             value={validState || "ALL"}
-            onValueChange={(s) => move(1, s === "ALL" ? "" : s)}
+            onValueChange={setFilter}
             options={[
               { value: "ALL", label: "Tất cả trạng thái" },
               ...Object.entries(bookingLabels).map(([value, label]) => ({
@@ -59,19 +64,23 @@ function BookingsList() {
           />
         </div>
       </header>
-      {query.isFetching ? (
-        <Loading />
-      ) : query.error ? (
+      {!feed && query.error ? (
         <QueryError error={query.error} retry={query.refetch} />
-      ) : !query.data?.data.length ? (
+      ) : !feed ? (
+        <Loading />
+      ) : !bookings.length ? (
         <Empty title="Chưa có đặt phòng phù hợp">
           <Link href="/" className={buttonVariants({ variant: "primary" })}>
             Khám phá phòng
           </Link>
         </Empty>
       ) : (
-        <div className="space-y-4">
-          {query.data.data.map((booking) => (
+        <div
+          id="danh-sach-dat-phong"
+          aria-busy={query.isFetching}
+          className="space-y-4"
+        >
+          {bookings.map((booking) => (
             <Card
               key={booking.bookingId}
               className="flex flex-wrap items-center justify-between gap-5"
@@ -102,14 +111,32 @@ function BookingsList() {
           ))}
         </div>
       )}
-      {query.data && (
-        <Pagination
-          page={page}
-          pageSize={query.data.meta.pageSize}
-          total={query.data.meta.total}
-          onChange={move}
-          label="Phân trang đặt phòng"
+      {feed && query.error && (
+        <QueryError
+          error={query.error}
+          retry={
+            query.isFetchNextPageError ? query.fetchNextPage : query.refetch
+          }
         />
+      )}
+      {bookings.length > 0 && (
+        <div className="flex flex-col items-center gap-2">
+          <p role="status" className="text-sm text-muted">
+            Đang hiển thị {bookings.length} / {total} đơn đặt phòng
+          </p>
+          {query.hasNextPage && (
+            <Button
+              variant="ghost"
+              className="text-primary underline underline-offset-4"
+              loading={query.isFetchingNextPage}
+              disabled={query.isFetching}
+              onClick={() => void query.fetchNextPage()}
+              aria-controls="danh-sach-dat-phong"
+            >
+              {query.isFetchingNextPage ? "Đang tải thêm…" : "Xem thêm"}
+            </Button>
+          )}
+        </div>
       )}
     </main>
   );

@@ -5,11 +5,22 @@ export type Booking = components["schemas"]["booking_Booking"];
 export type Accepted = components["schemas"]["booking_BookingAccepted"];
 export const bookingsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    bookings: build.query<
+    bookingFeed: build.infiniteQuery<
       { data: Booking[]; meta: Meta },
-      { page?: number; state?: string }
+      { state?: string },
+      number
     >({
-      query: (params) => ({ url: "/bookings", params }),
+      infiniteQueryOptions: {
+        initialPageParam: 1,
+        getNextPageParam: (lastPage) =>
+          lastPage.meta.page * lastPage.meta.pageSize < lastPage.meta.total
+            ? lastPage.meta.page + 1
+            : undefined,
+      },
+      query: ({ queryArg, pageParam }) => ({
+        url: "/bookings",
+        params: { ...queryArg, page: pageParam, pageSize: 5 },
+      }),
       providesTags: ["Bookings"],
     }),
     booking: build.query<Booking, string>({
@@ -43,7 +54,7 @@ export const bookingsApi = baseApi.injectEndpoints({
   }),
 });
 export const {
-  useBookingsQuery,
+  useBookingFeedInfiniteQuery,
   useBookingQuery,
   useCreateBookingMutation,
   useBookingActionMutation,
