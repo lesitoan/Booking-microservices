@@ -70,7 +70,7 @@ export function HomeAvailability() {
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
         <span className="flex items-center gap-2">
           <span
-            className="size-4 border border-success/25 bg-success-bg"
+            className="size-4 border border-primary/20 bg-primary-light"
             aria-hidden
           />
           Còn trống

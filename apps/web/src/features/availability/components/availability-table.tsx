@@ -122,7 +122,7 @@ export function AvailabilityTable({
                         }
                         className={cn(
                           cellClass,
-                          "border-success/20 bg-success-bg text-success transition-colors hover:border-success hover:bg-success/15",
+                          "border-primary/20 bg-primary-light text-primary transition-colors hover:border-primary hover:bg-primary/15",
                         )}
                         aria-label={
                           "Chọn phòng " +
