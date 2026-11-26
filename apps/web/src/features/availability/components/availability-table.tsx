@@ -138,7 +138,9 @@ export function AvailabilityTable({
                       <span
                         className={cn(
                           cellClass,
-                          "border-gray-200 bg-gray-200 text-gray-600",
+                          status === "HELD"
+                            ? "border-warning/20 bg-warning-bg text-warning"
+                            : "border-gray-200 bg-gray-200 text-gray-600",
                         )}
                         title={
                           room.code + " · " + date + " · " + unavailableReason

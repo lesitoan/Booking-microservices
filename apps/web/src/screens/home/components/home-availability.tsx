@@ -84,6 +84,15 @@ export function HomeAvailability() {
           </span>
           Không khả dụng
         </span>
+        <span className="flex items-center gap-2">
+          <span
+            className="grid size-4 place-items-center border border-warning/20 bg-warning-bg text-warning"
+            aria-hidden
+          >
+            <X size={12} />
+          </span>
+          Đang được giữ
+        </span>
       </div>
       {model.query.error ? (
         <QueryError error={model.query.error} retry={model.query.refetch} />
