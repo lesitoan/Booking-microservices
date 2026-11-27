@@ -4,7 +4,13 @@ import { skipToken } from "@reduxjs/toolkit/query";
 import { addDays, addMonths, format, parseISO, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
-import { DayButton, DayPicker } from "react-day-picker";
+import {
+  DayButton,
+  DayPicker,
+  Week,
+  useDayPicker,
+  type WeekProps,
+} from "react-day-picker";
 import { useAvailabilityCalendarQuery } from "@/features/availability/api/availability-api";
 import { Button } from "@/components/ui/button";
 import { dateConfig } from "@/lib/config/date";
@@ -27,6 +33,12 @@ const statusLabels = {
   HELD: "Đang giữ",
   BOOKED: "Đã đặt",
 };
+
+function VisibleCalendarWeek(props: WeekProps) {
+  const { getModifiers } = useDayPicker();
+  if (props.week.days.every((day) => getModifiers(day).hidden)) return <></>;
+  return <Week {...props} />;
+}
 
 export function useRoomStayCalendar(roomId: string, dates: StayDates) {
   const today = todayInProperty();
@@ -130,6 +142,7 @@ export function RoomStayCalendar({
   disabled?: boolean;
 }) {
   const choosingCheckout = !!dates.checkIn && !dates.checkOut;
+  const today = parseISO(calendar.today);
   const canPickCheckout = (day: string) =>
     choosingCheckout && calendar.canFinish(day);
   return (
@@ -137,7 +150,8 @@ export function RoomStayCalendar({
       <DayPicker
         locale={dateConfig.locale}
         weekStartsOn={dateConfig.weekStartsOn}
-        today={parseISO(calendar.today)}
+        today={today}
+        hidden={{ before: today }}
         month={calendar.displayedMonth}
         startMonth={calendar.firstMonth}
         endMonth={calendar.lastMonth}
@@ -165,10 +179,6 @@ export function RoomStayCalendar({
             calendar.monthNights.get(dayKey(day)) === "AVAILABLE",
           held: (day) => calendar.monthNights.get(dayKey(day)) === "HELD",
           booked: (day) => calendar.monthNights.get(dayKey(day)) === "BOOKED",
-          middle: (day) =>
-            dayKey(day) > dates.checkIn && dayKey(day) < dates.checkOut,
-          endpoint: (day) =>
-            dayKey(day) === dates.checkIn || dayKey(day) === dates.checkOut,
           selected: (day) =>
             !!dates.checkIn &&
             dayKey(day) >= dates.checkIn &&
@@ -207,6 +217,7 @@ export function RoomStayCalendar({
           },
         }}
         components={{
+          Week: VisibleCalendarWeek,
           Chevron: ({ orientation }) =>
             orientation === "left" ? (
               <ChevronLeft size={16} aria-hidden />
@@ -214,17 +225,15 @@ export function RoomStayCalendar({
               <ChevronRight size={16} aria-hidden />
             ),
           DayButton: ({ modifiers, children, className, ...props }) => {
-            const color = modifiers.endpoint
+            const color = modifiers.selected
               ? "bg-primary text-primary-foreground"
-              : modifiers.middle
-                ? "bg-primary/20 text-primary"
-                : modifiers.held
-                  ? "bg-warning-bg text-warning"
-                  : modifiers.booked
-                    ? "bg-gray-200 text-gray-600"
-                    : modifiers.available
-                      ? "bg-primary-light text-primary"
-                      : "text-muted";
+              : modifiers.held
+                ? "bg-warning-bg text-warning"
+                : modifiers.booked
+                  ? "bg-gray-200 text-gray-600"
+                  : modifiers.available
+                    ? "bg-primary-light text-primary"
+                    : "text-muted";
             return (
               <DayButton
                 {...props}
