@@ -59,7 +59,7 @@ flowchart TB
     PY -->|API giao dịch / refund / status| SP
 ```
 
-Đường REST giữa service dùng service identity. Public request có JWT Customer/Admin đi tới service sở hữu và được verify tại đó. RabbitMQ không phải DB nghiệp vụ và không thay Saga history. Admin quản lý toàn bộ phòng của cơ sở duy nhất; Customer vẫn phải được kiểm tra quyền sở hữu booking/payment của mình.
+Service nhận request có JWT Customer/Admin tự xác minh chữ ký, issuer, audience và quyền. Booking, Inventory và Payment xác nhận phiên hiện hành với Identity qua mạng nội bộ sau khi xác minh token. Các lời gọi nghiệp vụ giữa service dùng service identity và scope giới hạn. RabbitMQ không phải DB nghiệp vụ và không thay Saga history. Admin quản lý toàn bộ phòng của cơ sở duy nhất; Customer vẫn phải được kiểm tra quyền sở hữu booking/payment của mình.
 
 Frontend tại apps/web dùng Next.js App Router, Redux Toolkit/RTK Query; next dev cổng 3001, production chạy next build + next start. Next rewrites /api/v1 đến API_GATEWAY_URL (mặc định 18080). Web chưa có Dockerfile và chưa nằm trong Compose. Nginx edge bind loopback, phân phối qua Docker DNS tới Gateway và các service. Gateway NestJS xử lý allowlist/policy, không tự terminate HTTPS; khi public cần ingress/reverse proxy TLS riêng. Runner HTTPS sandbox chỉ expose webhook, không public toàn bộ web/API.
 
@@ -67,8 +67,8 @@ Frontend tại apps/web dùng Next.js App Router, Redux Toolkit/RTK Query; next 
 
 Gateway là `apps/api-gateway`, không chứa repository/domain entities hoặc service-to-service workflow. Chỉ các route allowlist trong [HTTP_API](../contracts/HTTP_API.md) được proxy.
 
-- `/api/v1/auth/*` → Identity; `/api/v1/property`, `/rooms`, `/availability-calendar`, `/quotes`, `/admin/property`, `/admin/rooms` và `/admin/rooms/*` → Inventory; chọn route cụ thể, không đưa mọi `/admin/*` sang một upstream.
-- `/api/v1/bookings/*` và `/api/v1/admin/sagas/*` → Booking.
+- `/api/v1/auth/*` và `/api/v1/admin/users/*` → Identity; `/api/v1/property`, `/rooms`, `/availability-calendar`, `/quotes`, `/admin/property`, `/admin/rooms` và `/admin/rooms/*` → Inventory; chọn route cụ thể, không đưa mọi `/admin/*` sang một upstream.
+- `/api/v1/bookings/*` và `/api/v1/admin/sagas/*`, `/api/v1/admin/bookings/*` và `/api/v1/admin/statistics/revenue` → Booking.
 - `/api/v1/payments/*`, `/api/v1/admin/payments/*` → Payment.
 - `/webhooks/sepay` → Payment webhook, giữ raw bytes/auth header; không JWT guard Customer, không wrap response.
 - `/internal/*`, broker/DB admin và fault routes không nằm trong allowlist.
@@ -121,7 +121,7 @@ Identity và Payment dùng Prisma với schema/client riêng; Inventory và Book
 
 | Service | Module nghiệp vụ | Adapter chính |
 | --- | --- | --- |
-| Identity | Auth, ServiceAuth, Database | Password hash, JWT/signing keys, identity repositories |
+| Identity | Auth, quản trị tài khoản, ServiceAuth, Database | Argon2id, JWT/JWKS, phiên refresh, quản lý tài khoản và nhật ký |
 | Inventory | Catalog, Quotes, Reservations, InternalApi, Database | PostgreSQL reservation transactions, message handlers |
 | Booking | Bookings, Workflow, Sagas, Participants, Database | Inventory/Payment read clients, outbox/inbox, saga repositories |
 | Payment | Attempts, Webhooks, Operations, Providers, Database | SePayTransferAdapter, test adapter, provider-ID mapping |
@@ -135,10 +135,11 @@ Không tạo các class/pattern rỗng chỉ để đủ tên học phần. Các
 
 | DB / bảng | Dữ liệu quan trọng | Ràng buộc / mục đích |
 | --- | --- | --- |
-| identity.users | id, emailNormalized, passwordHash, displayName, role, status, version | Unique normalized email, role do server cấp |
-| identity.refresh_sessions | session/family ID, userId, tokenHash, expiresAt, replacedBy, revokedAt | Rotation và reuse handling; không lưu plaintext token |
-| identity.service_clients | clientId, credentialHash, allowed audiences/scopes, enabled | Chỉ allowlist service nội bộ |
-| identity.auth_audit | actor/session/action/outcome/time | Không token/password |
+| identity.users | id, email, password_hash, display_name, role, session_version, account_state, account_version | Email chuẩn hóa duy nhất, role do server cấp, version phiên và version thao tác khóa độc lập |
+| identity.refresh_families | id, user_id, expires_at, revoked_at | Hạn và quyết định thu hồi cho cả phiên đăng nhập |
+| identity.refresh_tokens | token_hash, family_id, used_at | Xoay refresh token và nhận diện token đã dùng lại |
+| identity.service_clients | id, scopes | Allowlist theo audience và scope. Credential do service đọc từ env. |
+| identity.identity_audit | user_id, family_id, actor_user_id, action, reason, created_at | Theo dõi phiên và thao tác tài khoản, không lưu token hoặc mật khẩu |
 | inventory.property_profile | singletonKey=PRIMARY, name, city, address, description, images, timezone, acceptingBookings, version | Đúng một row được seed, constraint singleton; không API tạo/xóa hồ sơ, timezone demo cố định |
 | inventory.rooms | id, code, capacity, basePrice, active, version | Code unique toàn hệ thống, không propertyId/owner đối tác; mọi phòng thuộc cơ sở duy nhất |
 | inventory.daily_prices | roomId, date, price | Unique(roomId,date), một override/ngày |
@@ -146,23 +147,36 @@ Không tạo các class/pattern rỗng chỉ để đủ tên học phần. Các
 | inventory.reservation_intents | reservationId, bookingId, roomId, quoteId, status, request fingerprint, result | Unique booking/quote intent; tombstone chặn late Hold |
 | inventory.reservations | id, bookingId, roomId, stay, status, heldAt, expiresAt, confirmedAt, version | Unique bookingId; no overlap HELD/CONFIRMED cùng room |
 | booking.bookings | id, ownerId, quoteId, reservationId, attemptId, snapshot, state, reason, version | Unique quoteId, stable IDs, allowed actions từ state |
+| booking.account_booking_gates | owner_id, version, blocked, blocking_booking_id, blocking_state | Booking lưu quyết định chặn tạo đơn và trả lại kết quả cho cùng version |
+| booking.booking_cancellations | booking_id, status, refund_amount, refund_state | Quyết định hủy và số đã duyệt/đã hoàn dùng trong thống kê |
 | booking.booking_sagas | id, bookingId, state, currentStep, deadline, version/lease | Một workflow đặt phòng chính/booking |
 | booking.saga_steps | sagaId, operationKey, command/result IDs, state, attempts, timestamps | Operation key unique và result history |
-| booking.recovery_workflows | id, bookingId, receiptId, state, reservationClosedProof, deadline, lastError | Unique recovery reason/receipt; xử lý tiền muộn sau terminal |
+| booking.booking_recovery | id, bookingId, receiptId, state, reservationClosedProof, deadline, lastError | Unique recovery reason/receipt; xử lý tiền muộn sau terminal |
 | payment.payment_attempt_intents | attemptId, bookingId, status, closeReason, operation fingerprint/result | CLOSED tombstone chặn Prepare muộn khi Close đến trước; serialized theo attemptId |
 | payment.payment_attempts | id, bookingId, ownerId, amount, currency, paymentCode, deadline, state, instructionsClosed | Unique bookingId và code; không tái dùng mã |
 | payment.receipts | canonicalReceiptId, bankAccountId, bankDate, code, type, amount, disposition | Mỗi khoản thu/chi có record; reference không globally unique |
 | payment.provider_event_aliases | source, sourceId, canonicalReceiptId, mapping evidence | Unique(source,sourceId); API UUID và webhook ID khác namespace; verdict lưu theo nguồn notification đã xử lý để replay không bị đổi |
 | payment.receipt_allocations | receiptId, attemptId, allocatedAmount, createdAt | Unique receiptId và attemptId trong MVP; chặn hai success allocations |
-| payment.refunds | id, receiptId, compensationKey, providerKey, amount, state, providerRefundId | Stable key; mọi intent nonterminal + SUCCEEDED giữ hạn mức dưới khóa receipt; tổng không vượt khoản thu |
-| payment.provider_operations | id, type, key, requestFingerprint, state, attempts, nextCheckAt | Intent bền, lookup/retry an toàn; không giữ transaction qua HTTP |
-| payment.review_cases | id, receiptId/attemptId, reason, state, operatorAction, timestamps | Không tự sửa ledger/state để đóng review |
-| inventory/booking/payment.idempotency_requests | actor, action, resource, key, fingerprint, lease, response | Unique scope key, in-progress recovery, response replay |
+| payment.payment_refunds | id, receiptId, compensationKey, providerKey, amount, state, providerRefundId | Stable key; mọi intent nonterminal + SUCCEEDED giữ hạn mức dưới khóa receipt; tổng không vượt khoản thu |
+| payment.payment_reconcile_jobs | id, scope, attempt_id, receipt_id, state, next_run, lease_id, tries | Job đối soát chủ động và theo yêu cầu |
+| payment.payment_reconcile_cursor | singleton, provider_cursor, checked_at | Điểm tiếp tục của đợt quét toàn hệ thống |
+| payment.payment_reviews | id, receiptId/attemptId, reason, state, operatorAction, timestamps | Không tự sửa ledger/state để đóng review |
+| inventory/booking/payment.http_idempotency | actor, action, resource, key, fingerprint, lease, response | Unique scope key, in-progress recovery, response replay |
 | các service.inbox | consumer, messageId, operationKey, result identity | Chống delivery trùng và business operation trùng |
 | các service.outbox | messageId, envelope, state, lease, attempts, nextAttemptAt | Domain change + outbox cùng local transaction |
 | các service.audit | actor/action/resource/transition/reason/correlation/time | Audit dữ liệu của service sở hữu |
 
 Catalog mutation cũng cần HTTP idempotency record ở Inventory nếu endpoint yêu cầu key; không chia bảng idempotency chung xuyên DB. Identity refresh rotation là guard token/session riêng, không nhận Idempotency-Key chung. Chỉ Admin sửa hồ sơ/phòng/giá; không cần kiểm tra tenant/chủ sở hữu phòng. Cờ acceptingBookings được kiểm tra nhất quán khi quote/hold, còn các hold đã cấp vẫn được confirm khi hợp lệ. Room version tăng khi sửa metadata, base price hoặc batch daily prices; If-Match của các thao tác đó dùng cùng room version, không có version rời cho giá ngày trong P0.
+
+### Khóa tài khoản và thu hồi phiên
+
+Identity tăng phiên bản thao tác và lưu trạng thái chuyển tiếp trước khi gọi Booking bằng JWT riêng, audience Booking, scope booking:account-gate. Booking dùng cùng một advisory transaction lock theo owner cho kiểm tra đơn đang hoạt động và tạo đơn. Nếu tạo đơn thắng, yêu cầu khóa trả booking cản trở. Nếu khóa thắng, Booking từ chối tạo đơn đến khi được mở khóa. Khi thiếu phản hồi, Identity giữ trạng thái chuyển tiếp và thử lại cùng version để nhận kết quả đã lưu. Mỗi service ghi vào DB của mình.
+
+Đổi mật khẩu hoặc khóa thành công tăng session_version và thu hồi các refresh family trong cùng transaction ở Identity. Access token cũ bị từ chối khi các service xác nhận phiên. Logout thu hồi refresh family của phiên hiện tại và xóa cookie.
+
+### Thống kê doanh thu
+
+Booking tổng hợp trực tiếp bookings và booking_cancellations. Khoản thu gộp được ghi nhận khi đơn được xác nhận, theo ngày tạo đơn giờ Việt Nam. Đơn hủy đã hoàn tất làm giảm doanh thu ròng của ngày đó theo số tiền được duyệt. Kết quả hoàn tiền do Payment báo về Booking chỉ cập nhật chỉ số đã hoàn. Màn thống kê đọc cùng API theo ngày, tuần hoặc tháng.
 
 ### 6.1. Quan hệ logic trọng tâm
 

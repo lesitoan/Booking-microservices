@@ -7,7 +7,7 @@
 ## Hiện đã có
 
 - **Backend:** 4 service nghiệp vụ NestJS và API Gateway độc lập, mỗi app có manifest, lockfile, Dockerfile và env riêng. Compose chung ghép PostgreSQL, RabbitMQ, migration và Nginx edge. Identity/Payment dùng Prisma; Inventory/Booking dùng TypeORM. Gateway không có DB.
-- **Web:** Next.js App Router + TypeScript, Redux Toolkit/RTK Query, Tailwind và Radix. Trang chủ Làng Lá, ảnh chung, tìm phòng, tải thêm 4 phòng/lần, lịch tuần/tháng, đăng ký/đăng nhập, báo giá, đặt/hủy trước thanh toán, lịch sử và thanh toán sandbox. **Admin mới có API, chưa có giao diện.** Web chạy ngoài Compose tại cổng 3001.
+- **Web:** Next.js App Router + TypeScript, Redux Toolkit/RTK Query, Tailwind và Radix. Trang chủ Làng Lá, ảnh chung, tìm phòng, tải thêm 4 phòng/lần, lịch tuần/tháng, đăng ký/đăng nhập, báo giá, đặt/hủy trước thanh toán, lịch sử và thanh toán sandbox. Khu Admin có quản lý phòng và giá, lịch phòng, vận hành lưu trú, đối soát, hoàn tiền, khách hàng và thống kê doanh thu. Khách có thể xem hồ sơ và đổi mật khẩu. Web chạy ngoài Compose tại cổng 3001.
 - **Thanh toán:** profile `test` dùng adapter nội bộ, không có QR SePay; profile `dev` có thể cấu hình `sandbox` để hiện QR và nhận giao dịch Test mode. `dev` mới sinh mặc định `disabled`. Xem [cài đặt sandbox](apps/web/docs/SANDBOX_PAYMENT.md).
 
 ## Chạy nhanh backend local
@@ -36,7 +36,7 @@ Checkout mới chỉ có **2 phòng seed, chưa có ảnh**. 8 phòng có ảnh 
 4. Webhook hoặc đối soát ghi nhận khoản thu; Booking yêu cầu Inventory xác nhận reservation. FE chỉ hiển thị thành công khi backend xác nhận.
 5. Khi thất bại xác định, Saga nhả tài nguyên. Khoản tiền không thể phân bổ/xác nhận được xử lý theo review/refund của Payment.
 
-Một booking gồm một phòng, 1–30 đêm, khoảng ngày `[checkIn, checkOut)` và timezone `Asia/Ho_Chi_Minh`. Chưa hỗ trợ thuê theo giờ, nhiều cơ sở, giỏ nhiều phòng, đặt cọc hoặc Customer hủy booking đã xác nhận. Lịch công khai chỉ trả trạng thái phòng, không lộ danh tính khách. Xem [SRS](docs/requirements/SRS.md).
+Một booking gồm một phòng, 1–30 đêm, khoảng ngày `[checkIn, checkOut)` và timezone `Asia/Ho_Chi_Minh`. Chưa hỗ trợ thuê theo giờ, nhiều cơ sở, giỏ nhiều phòng hoặc đặt cọc. Khách có thể yêu cầu hủy toàn bộ đơn đã xác nhận theo mốc 48/24 giờ. Lễ tân dùng mã nhận phòng để xác nhận check-in. Lịch công khai chỉ trả trạng thái phòng, không lộ danh tính khách. Xem [SRS](docs/requirements/SRS.md).
 
 ## Cấu trúc
 

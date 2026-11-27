@@ -22,6 +22,10 @@ Chỉ khi đã cấu hình hạ tầng dev, Payment sandbox, CLI và cloudflared
 
 Xem [hướng dẫn mô phỏng chuyển khoản và vận hành webhook](../apps/web/docs/SANDBOX_PAYMENT.md). Token và khóa chỉ nằm ở Payment; không dán vào chat hay đưa lên FE.
 
+## Chạy web local với backend EC2
+
+Đặt API_GATEWAY_URL=https://api-booking.mediconnect.io.vn trong apps/web/.env.local và để NEXT_PUBLIC_API_ORIGIN trống. Chạy npm run dev trong apps/web. Next.js proxy /api/v1 nên trình duyệt gọi cùng origin với web. Cấu hình CORS của Identity và Gateway vẫn phải nhận origin web cho refresh/logout. Xem [quy trình phát hành và tag đang dùng](DEPLOY_BACKEND_TASKS.md).
+
 ## Build và phát hành riêng
 
 ```sh
@@ -81,6 +85,8 @@ Cài mới bằng generator dev chỉ sinh key/secret và mẫu env, **để tr�
 
 Cấu hình mẫu dùng Identity 8081, Inventory 8082, Booking 8083, Payment 8084 và Gateway 8080 trên máy. `npm run dev` chỉ đọc `.env.dev` trong thư mục đó. `npm run migrate:dev` cũng đọc `.env.dev` và dùng đúng tài khoản của API. Một service có thể chạy khi thiếu file env của tất cả service khác, miễn các dependency bên ngoài theo URL của nó đang hoạt động. Biến được export trong shell có độ ưu tiên cao hơn file, theo quy tắc Node `--env-file`.
 
+Identity dùng BOOKING_URL cho thao tác khóa/mở khóa khách. Dùng http://localhost:8083 khi Booking chạy trên host theo cổng mặc định; Compose dùng http://edge:8083. Booking, Inventory và Payment dùng IDENTITY_URL để kiểm tra phiên người dùng. Hai migration cho tính năng này là Identity 003_account_sessions.sql và Booking 009_account_booking_gates.sql. Báo cáo doanh thu dùng bảng của Booking hiện có.
+
 Khi chạy host service riêng, `npm run dev` chạy mã đã build, không watch/rebuild tự động. Sau khi sửa source cần build và restart. `npm run dev:remote` ở root chạy migration rồi các backend, cần tất cả app đã được npm ci/build; không chạy đồng thời với backend Compose cùng cổng.
 
 `config/dev/.env` chỉ chứa cấu hình ghép hệ thống (project name, published port, profile, đường dẫn file/image). Compose cho hạ tầng remote:
@@ -122,6 +128,9 @@ File [OpenAPI 3.1](../apps/api-gateway/docs/openapi.json) mô tả route, schema
 | Hủy trước thanh toán | `POST /bookings/{id}/cancel` khi còn `PENDING_HOLD` hoặc `AWAITING_PAYMENT` → poll đến `CANCELLED` |
 | Đối soát khách | `POST /payments/{id}/check` → poll trạng thái booking/payment. Trong 30 giây, một yêu cầu mới cho cùng attempt có thể trả lại job đang có |
 | Vận hành Admin | `GET /admin/sagas/{id}` xem timeline. `GET /admin/payments/reviews` và `GET /admin/payments/refunds` xem các khoản cần xử lý |
+| Hồ sơ khách | GET /auth/me. POST /auth/password với mật khẩu hiện tại và mật khẩu mới, sau đó đăng nhập lại |
+| Quản trị khách | GET /admin/users để tìm và lọc. POST/PATCH để thêm hoặc sửa. POST /admin/users/{id}/lock hoặc /unlock cần lý do |
+| Thống kê | GET /admin/statistics/revenue với fromDate, toDate và groupBy là day, week hoặc month |
 | Khôi phục và hoàn | Admin gửi `reason` và key riêng cho mỗi yêu cầu. Recover Saga cần cả `expectedVersion`. Refund qua Admin chỉ tiếp nhận receipt đủ điều kiện ở màn review |
 
 Với mutation trả `202`, dùng `statusUrl` và đọc lại khoảng 2 giây một lần. Payment có thể trả 404 trong lúc `PreparePayment` chưa xử lý. Khi mất response hoặc gặp 502/504, dùng lại cùng `Idempotency-Key` và payload. Mỗi ý định mới dùng UUID khác. Khi sửa phòng hoặc giá, đọc version hiện tại rồi gửi `If-Match: "version"`. Refresh và logout dùng refresh cookie cùng `Origin` trong allowlist.

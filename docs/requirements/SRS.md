@@ -61,7 +61,7 @@ SRC-01–05 mô tả bài toán giao dịch phân tán và booking; SRC-06 đố
 
 | Nhóm | Phạm vi |
 | --- | --- |
-| Danh tính | Customer đăng ký; đăng nhập; refresh/logout phiên; Admin seed sẵn; kiểm tra role và quyền sở hữu booking/payment của Customer |
+| Danh tính | Customer đăng ký, đăng nhập, xem hồ sơ và đổi mật khẩu. Admin quản lý tài khoản Customer. Backend kiểm tra phiên, role và quyền sở hữu. |
 | Danh mục | Hồ sơ một cơ sở được seed, phòng cụ thể, sức chứa, tiện nghi đơn giản, URL ảnh; active/archive cho phòng |
 | Giá | Giá cơ sở/đêm, giá ghi đè theo ngày, báo giá có chi tiết từng đêm và hạn dùng |
 | Đặt phòng | Một phòng/một khoảng ngày/một khách đặt; giữ tạm; xem/hủy trong trạng thái cho phép |
@@ -70,12 +70,12 @@ SRC-01–05 mô tả bài toán giao dịch phân tán và booking; SRC-06 đố
 | Bù trừ | Decline giả lập có kiểm soát → nhả phòng; tiền đến muộn/không thể confirm → hoàn tiền |
 | Độ tin cậy | Saga lưu bền trong Booking, Outbox/Inbox, idempotency, retry hữu hạn, DLQ và phục hồi |
 | Quan sát | Log có correlation ID, trạng thái Saga, lịch sử bước, lỗi gần nhất; Ops recovery có guard |
-| Giao diện | Web Next.js App Router + React, Redux Toolkit; Customer đã triển khai, giao diện Admin là phạm vi kế hoạch (API Admin đã có) |
+| Giao diện | Web Next.js App Router + React, Redux Toolkit; Có giao diện Customer và Admin, gồm quản lý tài khoản, vận hành lưu trú và thống kê doanh thu |
 | Bàn giao | Khởi động local bằng Compose sau triển khai; migration/seed; test và hồ sơ kiến trúc |
 
 ### 2.2. P1 — mở rộng, không thuộc nghiệm thu P0
 
-Email xác nhận; khách yêu cầu hủy đơn đã xác nhận và admin vận hành lưu trú theo mục 5.5; refresh UI bằng push; dashboard metrics/tracing trực quan; VA động theo từng đơn; tìm kiếm nâng cao; triển khai Live sau khi xác minh điều kiện riêng.
+Email xác nhận, cập nhật UI bằng push, dashboard quan sát hạ tầng và tracing, VA động theo từng đơn; tìm kiếm nâng cao; triển khai Live sau khi xác minh điều kiện riêng.
 
 ### 2.3. Không làm trong MVP
 
@@ -96,8 +96,8 @@ Inventory có đúng một `property_profile` được seed để lưu tên, đ�
 | Tác nhân | Khả năng |
 | --- | --- |
 | Guest | Xem danh mục, tìm phòng, lịch trạng thái công khai không PII, đăng ký/đăng nhập |
-| Customer | Tạo quote/booking cho mình; xem QR, trạng thái; hủy khi được phép; xem kết quả hoàn |
-| Admin / Ops | Quản lý hồ sơ cơ sở, phòng, giá và lịch; xem Saga/receipt/refund/lỗi; yêu cầu reconcile/retry bước hợp lệ; không sửa trạng thái tài chính bằng tay |
+| Customer | Quản lý mật khẩu, tạo quote/booking cho mình, xem QR và mã nhận phòng, gửi yêu cầu hủy khi đủ điều kiện và xem kết quả hoàn |
+| Admin / Ops | Quản lý cơ sở, phòng, giá, lịch và khách hàng. Check-in/check-out, xử lý hủy đơn, theo dõi doanh thu và đối soát theo các thao tác được cấp quyền. |
 | SePay | Gửi webhook có xác thực, cung cấp API giao dịch và refund sandbox |
 | Worker / service identity | Thực thi command, expiry, đối soát và phục hồi theo quyền nội bộ |
 
@@ -109,12 +109,15 @@ Một tài khoản có một role trong MVP: Customer hoặc Admin. Admin đư�
 | --- | --- | --- | --- |
 | Xem thông tin cơ sở/phòng active | Có | Có | Có |
 | Tạo quote / booking | Không | Của mình | Không đặt hộ |
-| Xem/hủy booking | Không | Của mình | Xem để hỗ trợ; không hủy thay trong P0 |
+| Xem/hủy booking | Không | Của mình | Xem để hỗ trợ và hủy đơn chưa check-in theo mục 5.5 |
 | Xem QR/payment | Không | Booking của mình | Có để điều tra |
 | Sửa hồ sơ cơ sở/phòng/giá | Không | Không | Có theo validation và version guard |
 | Xem trạng thái trống/giữ/đã đặt theo ngày (lịch công khai) | Có, không có thông tin khách/booking | Có, không có thông tin khách/booking | Có |
 | Xem chi tiết reservation trên lịch quản trị | Không | Không | Toàn bộ phòng của cơ sở, dữ liệu cần thiết |
 | Xem Saga/refund/reconcile | Không | Chỉ trạng thái booking của mình | Có theo endpoint và audit |
+| Xem hồ sơ và đổi mật khẩu | Không | Của mình | Của mình qua API |
+| Quản lý tài khoản Customer | Không | Không | Thêm, tìm, sửa, khóa/mở khóa |
+| Xem thống kê doanh thu | Không | Không | Có |
 | Gọi webhook | Không | Không | Không dùng quyền Admin để giả provider |
 
 Webhook chỉ nhận credential provider hợp lệ; không dùng JWT người dùng để xác nhận chuyển khoản.
@@ -247,7 +250,7 @@ P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allo
 | BR-37 | Pay/cancel được serialize trong Booking. Một nhánh thắng, nhánh còn lại nhận INVALID_STATE; không chỉ disable nút ở UI |
 | BR-38 | Không gọi booking là hủy hoàn tất trước khi chắc chắn reservation không còn hiệu lực. Khoản thu phát hiện muộn có thể mở REFUND_PENDING nhưng không phục hồi booking |
 | BR-39 | Không hoàn tiền khi đã xác định chưa có khoản thu; decline test chỉ nhả hold. Nếu sau đó có receipt thật muộn, xử lý theo BR-30 |
-| BR-40 | Không tự release reservation CONFIRMED vì timeout hoặc message cũ. Hủy booking confirmed là P1; lệnh release P0 chỉ đóng intent/hold không được xác nhận |
+| BR-40 | Không tự release reservation CONFIRMED vì timeout hoặc message cũ. Lệnh release đóng intent/hold chưa xác nhận; đơn đã xác nhận đi qua quy trình hủy mục 5.5 |
 | BR-41 | Tắt phòng bị từ chối khi có lượt giữ còn hiệu lực hoặc lượt đặt đã xác nhận có ngày trả phòng sau ngày hiện tại. Admin có thể bật lại phòng đã tắt và giữ nguyên mã phòng, giá và lịch sử. Sửa mô tả/giá không thay snapshot cũ. Hồ sơ cơ sở không có chức năng lưu trữ, xóa hoặc thêm cơ sở trong MVP |
 | BR-42 | Chỉ Admin được quản lý hồ sơ cơ sở/phòng/giá và xem lịch toàn cơ sở; Customer chỉ đọc booking/payment của mình. Các view không trả credential, raw bank payload hoặc PII không cần thiết |
 | BR-43 | Admin không có endpoint set booking/payment/reservation status tùy ý; recovery phải là command/use case có guard, idempotency và audit |
@@ -257,7 +260,7 @@ P0 hoàn toàn bộ từng receipt, không hoàn một phần. Receipt đã allo
 - Giờ nhận phòng chuẩn là 12:00 và giờ trả phòng chuẩn là 10:00 theo múi giờ `Asia/Ho_Chi_Minh`. Booking lưu giờ dự kiến của từng đơn. Phòng tiếp tục được quản lý theo đêm và dùng chung giờ mặc định.
 - Khách chỉ có thể yêu cầu hủy toàn bộ một đơn đã xác nhận, chưa nhận phòng và còn ít nhất 24 giờ đến giờ nhận dự kiến. Backend chốt hoàn 100% khi còn từ 48 giờ, hoàn 80% khi còn từ 24 đến dưới 48 giờ. Số tiền làm tròn đến đồng gần nhất. Nếu tỷ lệ thay đổi sau khi khách xem, khách phải xác nhận lại.
 - Mỗi đơn có tối đa một yêu cầu hủy đang chờ duyệt. Trong lúc chờ, đơn vẫn có hiệu lực và phòng vẫn được giữ. Admin duyệt theo số tiền đã chốt hoặc từ chối kèm lý do. Admin cũng có thể chủ động hủy đơn đã xác nhận chưa nhận phòng, chọn hoàn 100% hoặc 0% và nhập lý do.
-- Check-in ghi nhận khi lễ tân xác nhận đã giao phòng trong khoảng giờ lưu trú dự kiến. Yêu cầu hủy đang chờ phải được xử lý trước khi check-in. Check-out ghi nhận khi khách đã nhận phòng và vừa bàn giao lại phòng. Trả sớm được ghi nhận trong đơn và kỳ lưu trú vẫn chiếm lịch đến ngày trả dự kiến.
+- Check-in ghi nhận khi lễ tân dùng đúng mã 7 ký tự của khách và xác nhận giao phòng trong khoảng giờ lưu trú dự kiến. Yêu cầu hủy đang chờ phải được xử lý trước khi check-in. Check-out ghi nhận khi khách đã nhận phòng và vừa bàn giao lại phòng. Trả sớm được ghi nhận trong đơn và kỳ lưu trú vẫn chiếm lịch đến ngày trả dự kiến.
 - Booking đánh dấu đơn đã hủy sau khi Inventory xác nhận giải phóng toàn bộ ngày của đúng reservation. Payment hoàn khoản đã chốt về giao dịch gốc. Kết quả hoàn được theo dõi riêng, gồm đang hoàn, đã hoàn và cần kiểm tra. Hoàn thất bại giữ quyết định hủy và lịch đã giải phóng.
 - Booking ghi nhật ký người thực hiện check-in, check-out, duyệt hoặc hủy đơn. Các thao tác cùng khóa dòng booking để loại trừ check-in và duyệt hủy đồng thời.
 
@@ -287,7 +290,9 @@ Tất cả FR dưới đây là P0, trừ khi ghi rõ P1. Kết quả nghiệm t
 | FR-AU-05 | Logout revoke refresh-token family của phiên đăng nhập hiện tại và xóa cookie, không revoke phiên khác. Access token đã cấp vẫn có thể còn hiệu lực tối đa 15 phút |
 | FR-AU-06 | Customer tự đăng ký. Người vận hành cấp tài khoản Admin bằng lệnh quản trị nội bộ. API công khai cho phép đăng ký Customer và đăng nhập theo hai vai trò Customer/Admin |
 | FR-AU-07 | Cấp service token cho danh tính allowlist ở mạng nội bộ; audience/scopes giới hạn, không dùng token Customer để giả worker |
-| FR-AU-08 | Public verification key/JWKS chỉ chứa public material; backend kiểm tra token độc lập, có cache khóa để request hợp lệ không phải gọi Identity mỗi lần |
+| FR-AU-08 | Public verification key/JWKS chỉ chứa public material; backend xác minh chữ ký bằng khóa trong cache. Với access token người dùng, backend hỏi Identity để xác nhận phiên còn hiệu lực |
+| FR-AU-09 | Đổi mật khẩu phải khớp mật khẩu hiện tại, kiểm tra mật khẩu mới khác và thu hồi toàn bộ phiên access/refresh ngay sau khi lưu |
+| FR-AU-10 | Admin thêm, lọc, sửa và khóa/mở khóa Customer. Khi khách còn đơn hiệu lực đang xử lý, chờ/đang lưu trú hoặc đang hủy, trả 409 với đơn cản trở |
 
 ### 6.3. Catalog, giá và reservation
 
@@ -351,6 +356,10 @@ Tất cả FR dưới đây là P0, trừ khi ghi rõ P1. Kết quả nghiệm t
 | FR-UI-06 | Booking history thể hiện đang hoàn/hoàn xong/cần hỗ trợ; không gộp REFUND_PENDING thành hủy xong |
 | FR-UI-07 | Admin có form hồ sơ cơ sở/room/daily pricing và lịch reservation tối giản |
 | FR-UI-08 | Admin có bảng Saga/review/refund và chi tiết timeline; thao tác recovery phải có reason và xác nhận thao tác cụ thể |
+
+### Thống kê doanh thu
+
+Admin chọn kỳ ngày, tuần, tháng hoặc khoảng tùy chỉnh gồm tối đa 366 ngày. Booking ghi doanh thu gộp cho đơn đã xác nhận theo ngày tạo đơn tại Việt Nam. Khi hủy xong, tiền hoàn đã duyệt giảm doanh thu ròng của ngày tạo đơn, kể cả khi Payment còn xử lý. Ghi nhận kết quả hoàn thành công vào chỉ số đã hoàn, giữ nguyên công thức doanh thu ròng.
 
 ## 7. Trạng thái và tính nhất quán
 
@@ -568,9 +577,9 @@ MVP một máy, một PostgreSQL server, một RabbitMQ instance không có SLA 
 
 | DB | Nhóm dữ liệu |
 | --- | --- |
-| identity_db | users, refresh_sessions, service_clients, auth_audit |
+| identity_db | users, refresh_families, refresh_tokens, service_clients, identity_audit |
 | inventory_db | property_profile (singleton), rooms, daily_prices, quotes, reservation_intents, reservations, idempotency_requests, inbox, outbox |
-| booking_db | bookings, booking_sagas, saga_steps, recovery_workflows, idempotency_requests, inbox, outbox |
+| booking_db | bookings, booking_sagas, saga_steps, booking_recovery, booking_cancellations, account_booking_gates, booking_audit, http_idempotency, inbox, outbox |
 | payment_db | payment_attempt_intents, payment_attempts, receipts, provider_event_aliases, receipt_allocations, refunds, provider_operations, review_cases, idempotency_requests, inbox, outbox |
 
 Booking/Payment giữ ID và snapshot tối thiểu của service khác, không FK/query xuyên DB. Gateway không có DB nghiệp vụ; packages dùng chung không chứa ORM entity/domain aggregate.

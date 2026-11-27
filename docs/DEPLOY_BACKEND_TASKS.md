@@ -56,3 +56,20 @@ npm run dev
 cd /opt/booking-be/releases/cff81c6
 sudo docker compose -p booking-be --env-file .env.release -f compose.yaml -f compose.release.yaml ps -a
 ```
+
+## Bản phát hành b34045c ngày 28/11/2026
+
+EC2 chạy Compose project booking-be từ /opt/booking-be/releases/b34045c. Năm image được build linux/amd64 tại local, push Docker Hub, gỡ tag local từng image rồi pull trên EC2. Edge, PostgreSQL và RabbitMQ được dùng lại.
+
+| Image | Digest |
+| --- | --- |
+| `lesitoan/booking-identity:b34045c` | `sha256:5ac8a247b39258ad9d1bb250a2a237d196c0e93c10afc7260134220af7293121` |
+| `lesitoan/booking-booking:b34045c` | `sha256:8bc3b07be9363259cb2bf7e8f0cd63b239d188987e9fd18d0cbf7cb349032707` |
+| `lesitoan/booking-inventory:b34045c` | `sha256:5002eb752ee0f3d78927e4143f546167000aef4ffd88d01334fa6afe0a80654f` |
+| `lesitoan/booking-payment:b34045c` | `sha256:39edd6f3a30a8658fba0ce1409b6e2825b578f71656b88efd535e662652ff758` |
+| `lesitoan/booking-api-gateway:b34045c` | `sha256:301878b5820b422656c2e9576f74774105a61bc03d7c1eeb9e4dcfd358a61dea` |
+
+- Hai DB identity_db và booking_db được sao lưu tại /opt/booking-be/backups/b34045c. Danh mục cả hai bản sao được kiểm tra bằng pg_restore --list. Sau đó áp dụng 003_account_sessions.sql và 009_account_booking_gates.sql.
+- Identity được cấp BOOKING_URL=http://edge:8083 trong Compose bản phát hành. Năm backend và edge healthy. Gateway trả 401 khi gọi hồ sơ, quản lý khách hoặc doanh thu thiếu access token.
+- Khi kiểm tra qua web local, đặt API_GATEWAY_URL theo hostname HTTPS của Gateway và để NEXT_PUBLIC_API_ORIGIN trống. Đăng nhập và các lệnh đọc/ghi mới đã được kiểm chứng trong [task phát hành](ACCOUNT_AND_REVENUE_TASKS.md).
+- Bản runtime trước đó dùng cấu hình của /opt/booking-be/releases/117ce86. Nếu cần rollback image, kiểm tra tương thích schema, giữ migration đã áp dụng và khởi động lại các service với cấu hình bản trước. Dùng lệnh Compose ở trên với thư mục bản phát hành cần kiểm tra.

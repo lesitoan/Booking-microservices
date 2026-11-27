@@ -8,7 +8,7 @@ OpenAPI ở Gateway chỉ mô tả API công khai. HTTP nội bộ thuộc spec 
 
 - Public base `/api/v1` qua Gateway; internal base `/internal/v1` không public; webhook `/webhooks/sepay` là contract provider riêng.
 - JSON UTF-8, UUID cho ID nội bộ; date `YYYY-MM-DD`, instant RFC 3339 UTC. VND là chuỗi nguyên, currency cố định `VND`.
-- User auth: `Authorization: Bearer <access-token>`; backend tự verify JWT/role/owner. Provider auth: header API Key riêng, không dùng JWT Customer.
+- User auth: `Authorization: Bearer <access-token>`; service nhận request kiểm tra JWT/role/owner và xác nhận phiên người dùng với Identity trước khi xử lý. Provider auth: header API Key riêng, không dùng JWT Customer.
 - Success JSON: `{ "data": ..., "meta": { "correlationId": "..." } }`; list thêm `page,pageSize,total` trong meta. Không áp envelope này cho webhook, JWKS, image hoặc health.
 - Error JSON: `{ "error": { "code": "...", "message": "...", "details": [] }, "correlationId": "..." }`; không stack trace/SQL/provider secret.
 - `X-Correlation-Id` chấp nhận UUID hợp lệ hoặc server cấp mới; business actor không lấy từ `X-User-*`.
@@ -46,10 +46,11 @@ PATCH/PUT/DELETE cập nhật catalog và POST archive/restore gửi header If-M
 | POST `/auth/login` | Public | email, password → 200 accessToken, expiresIn, user; refresh cookie HttpOnly |
 | POST `/auth/refresh` | Refresh cookie + Origin/CSRF policy | Không userId/role từ body → 200 accessToken mới, rotate cookie |
 | POST `/auth/logout` | Refresh cookie + Origin/CSRF policy | Revoke refresh-token family của phiên login hiện tại, giữ phiên khác, 200 loggedOut; clear cookie |
-| GET `/auth/me` | User | user id/email/displayName/role |
+| GET `/auth/me` | User | Hồ sơ id/email/displayName/role và xác nhận access token còn hiệu lực |
+| POST `/auth/password` | User | `{currentPassword,newPassword}` → 200 `{changed:true}`, thu hồi tất cả phiên access/refresh và xóa refresh cookie |
 | GET `/auth/.well-known/jwks.json` | Public read | Chỉ public keys; chuẩn response JWKS, không bọc envelope |
 
-Refresh cookie có Path=/api/v1/auth, HttpOnly, SameSite=Strict và Secure khi HTTPS. Refresh/logout kiểm tra exact Origin allowlist và từ chối Origin thiếu/sai ở browser flow. Mỗi login tạo một token family; rotation giữ nguyên hạn tối đa 7 ngày từ login. Reuse/logout revoke toàn family đó, không revoke các login khác. Không đưa refresh token vào response body hoặc query string.
+Refresh cookie có Path=/api/v1/auth, HttpOnly, SameSite=Strict và Secure khi HTTPS. Refresh/logout kiểm tra exact Origin allowlist và từ chối Origin thiếu/sai ở browser flow. Mỗi login tạo một token family; rotation giữ nguyên hạn tối đa 7 ngày từ login. Reuse/logout revoke toàn family đó, không revoke các login khác. Không đưa refresh token vào response body hoặc query string. Đổi mật khẩu kiểm tra mật khẩu hiện tại, yêu cầu mật khẩu khác từ 10 đến 128 ký tự, rồi tăng session version và revoke các refresh family trong cùng transaction. Khóa tài khoản thành công cũng thu hồi mọi phiên.
 
 Internal Identity: POST `/internal/v1/identity/service-tokens`, client credential được allowlist, audience/scopes bị giới hạn theo client. Không phải endpoint login user hoặc triển khai đầy đủ OAuth/OIDC. Không cho Gateway chuyển route này từ Internet.
 
@@ -60,7 +61,7 @@ Internal Identity: POST `/internal/v1/identity/service-tokens`, client credentia
 | GET `/property` | Public | Hồ sơ cơ sở duy nhất: tên, địa chỉ, thành phố, mô tả, ảnh, timezone, acceptingBookings; không pagination |
 | GET `/rooms` | Public | checkIn/checkOut, guestCount, page/pageSize → rooms của cơ sở và availabilityCheckedAt nếu lọc ngày; không city/propertyId |
 | GET `/rooms/{roomId}` | Public | Room active, capacity, basePrice, amenities/images; thuộc cơ sở duy nhất |
-| GET `/availability-calendar` | Public | fromDate/toDate, page/pageSize → snapshot trạng thái theo đêm, tối đa 42 đêm và 20 phòng/trang; không có PII |
+| GET `/availability-calendar` | Public | fromDate/toDate, roomId (tùy chọn), page/pageSize → snapshot trạng thái theo đêm, tối đa 42 đêm và 20 phòng/trang; không có PII |
 | POST `/quotes` | Customer | roomId, checkIn, checkOut, guestCount → 201 quote snapshot; không xử lý Idempotency-Key |
 
 ### Lịch công khai
@@ -74,6 +75,7 @@ Quote response tối thiểu:
   "data": {
     "quoteId": "<uuid>",
     "roomId": "<uuid>",
+    "roomCode": "AN-101",
     "checkIn": "2026-12-20",
     "checkOut": "2026-12-23",
     "guestCount": 2,
@@ -188,7 +190,26 @@ Các mutation trong mục Admin operations này ghi audit actor/reason/operation
 
 Booking compensation và Admin refund review dùng chung Payment guard/limit. Receipt allocated chỉ hoàn qua Booking thất bại có closed proof; Admin endpoint chỉ nhận receipt tiền vào chưa allocate và mapping rõ. Receipt thừa của một booking confirmed có thể được Admin hoàn mà không đổi booking hoặc release phòng. Không tạo lệnh hoàn mới sau trạng thái cuối FAILED/REJECTED trong P0; chuyển hỗ trợ ngoài luồng tự động.
 
-## 7. Internal read contracts
+### 6.1. Quản lý tài khoản khách
+
+| Method + path | Input / output chính |
+| --- | --- |
+| GET `/admin/users` | Lọc theo `q` (tên hoặc email) và `state`, phân trang bằng `page/pageSize` |
+| POST `/admin/users` | `{email,displayName,password}` → 201 tài khoản Customer |
+| GET `/admin/users/{id}` | Hồ sơ khách gồm id, email, displayName, accountState, createdAt |
+| PATCH `/admin/users/{id}` | Cập nhật một hoặc hai trường `email`, `displayName` |
+| POST `/admin/users/{id}/lock` | `{reason}` → 200 `LOCKED` hoặc 409 `ACTIVE_BOOKING_EXISTS` kèm `error.details[{bookingId,state}]` |
+| POST `/admin/users/{id}/unlock` | `{reason}` → 200 `ACTIVE` |
+
+Các route yêu cầu Admin và chỉ thao tác trên Customer. Tài khoản có trạng thái `ACTIVE`, `LOCKING`, `LOCKED` hoặc `UNLOCKING`. Khi gặp `ACCOUNT_CHANGE_PENDING`, thử lại cùng thao tác để Identity xác nhận kết quả đồng bộ với Booking.
+
+### 6.2. Thống kê doanh thu theo ngày tạo đơn
+
+`GET /admin/statistics/revenue?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&groupBy=day|week|month` yêu cầu Admin. Khoảng gồm cả hai ngày, tối đa 366 ngày. Tuần bắt đầu thứ Hai theo giờ Việt Nam.
+
+Response gồm khoảng ngày, múi giờ, tiền tệ, `totals` và `periods[]` theo `periodStart`. Đơn đã được xác nhận đóng góp `grossAmount` vào ngày tạo đơn. Khi đơn đã hủy, tiền hoàn đã duyệt vào `refundDueAmount`, còn `refundedAmount` chỉ tính các khoản đã hoàn thành công. `netAmount = grossAmount - refundDueAmount`. Các số tiền VND là chuỗi số nguyên. Các kỳ rỗng trả giá trị 0.
+
+## 7. Hợp đồng HTTP nội bộ
 
 | Method + internal path | Caller / scope | Output |
 | --- | --- | --- |
@@ -197,6 +218,7 @@ Booking compensation và Admin refund review dùng chung Payment guard/limit. Re
 | GET `/payment/attempts/{id}` | Booking, payment:read | State, receipt allocation, deadline, review/refund summary |
 | GET `/payment/receipts/{id}` | Booking recovery, receipt:read | Receipt status/amount/disposition, refundable mapping readiness; không token |
 | POST `/identity/service-tokens` | Allowlisted service client | Token audience/scopes giới hạn |
+| PUT `/booking/account-gates/{ownerId}` | Identity, JWT audience Booking và scope `booking:account-gate` | `{version,blocked}` → kết quả chặn và booking cản trở nếu có. Gửi lại cùng phiên bản trả kết quả đã lưu. |
 
 Reservation query trả được intent CLOSED cùng reservation=null khi Release đến trước Hold. Không tìm thấy cả intent và reservation trả 404; 404 hoặc một read trạng thái HELD không phải closed proof. Muốn ngăn confirm muộn phải dùng ReleaseReservation và nhận kết quả đóng có thẩm quyền.
 
@@ -232,7 +254,7 @@ OpenAPI v1 sau khi triển khai phải có security, request/response schema, ex
 | `GET /admin/bookings` | Admin | `view` là `ARRIVING_TODAY`, `IN_HOUSE`, `DEPARTING_TODAY` hoặc `CANCELLATION_REQUESTS`. Có phân trang. |
 | `POST /admin/bookings/{id}/cancellations/{cancellationId}/decision` | Admin | `decision` là `APPROVE` hoặc `REJECT`. Khi từ chối cần lý do. |
 | `POST /admin/bookings/{id}/cancel` | Admin | `refundPercent` là 0 hoặc 100 và có `reason` |
-| `POST /admin/bookings/{id}/check-in` | Admin | Body rỗng, ghi giờ thực tế khi giao phòng |
+| `POST /admin/bookings/{id}/check-in` | Admin | Body `{code}` gồm mã nhận phòng 7 ký tự do khách cung cấp, ghi giờ nhận phòng thực tế |
 | `POST /admin/bookings/{id}/check-out` | Admin | Body rỗng, ghi giờ thực tế khi trả phòng |
 
-Các route trên nằm dưới `/api/v1`. POST yêu cầu `Idempotency-Key`. `GET /bookings/{id}` trả giờ dự kiến, giờ thực tế, yêu cầu hủy gần nhất và các thao tác hợp lệ. Booking trả `CANCELLATION_TERMS_CHANGED` nếu tỷ lệ khách xác nhận đã thay đổi và `CANCELLATION_WINDOW_CLOSED` nếu đã qua mốc tối thiểu 24 giờ. Chi tiết schema nằm trong Gateway OpenAPI.
+Các route trên nằm dưới `/api/v1`. POST yêu cầu `Idempotency-Key`. `GET /bookings/{id}` trả giờ dự kiến, giờ thực tế, mã phòng trong snapshot (có thể thiếu ở đơn cũ), mã nhận phòng khi khách được phép xem, yêu cầu hủy gần nhất và các thao tác hợp lệ. Booking trả `CANCELLATION_TERMS_CHANGED` nếu tỷ lệ khách xác nhận đã thay đổi và `CANCELLATION_WINDOW_CLOSED` nếu đã qua mốc tối thiểu 24 giờ. Chi tiết schema nằm trong Gateway OpenAPI.

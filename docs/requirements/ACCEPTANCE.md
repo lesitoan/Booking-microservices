@@ -89,18 +89,22 @@
 | AT-61 | Availability load theo NFR-08 | Lưu p50/p95/p99, throughput, technical/business errors và invariant cuối; ghi PASS/FAIL theo số đo thật |
 | AT-62 | Async latency theo NFR-09 và mutation NFR-10 | Phạm vi đo đúng; không tính thời gian khách/bank thành thời gian app; giữ rate limit 1.800 read/phút/IP khi đo 20 RPS; ghi profile, không đổi mục tiêu để che fail |
 | AT-63 | Khởi động lại PostgreSQL/RabbitMQ với volume bền | Phục hồi trong phạm vi một máy; không tuyên bố HA hoặc chịu mất disk |
+| AT-64 | Hồ sơ và đổi mật khẩu | Customer thấy hồ sơ của mình. Mật khẩu cũ sai trả lỗi. Sau khi đổi thành công, access token và refresh cookie cũ đều bị từ chối, mật khẩu mới đăng nhập được. |
+| AT-65 | Admin quản lý khách và khóa đồng thời với tạo đơn | Tìm, lọc và sửa đúng Customer. Chặn khóa khi có đơn đang hoạt động. Nếu khóa thắng khi chạy đồng thời, không tạo đơn mới. Mở khóa không làm token cũ hợp lệ lại. |
+| AT-66 | Thống kê doanh thu theo ngày tạo đơn | Tổng theo ngày, tuần và tháng bằng nhau trên cùng khoảng. Đơn chưa xác nhận không tính. Hủy xong trừ tiền hoàn được duyệt vào kỳ gốc; hoàn thành công không trừ lần hai. |
 
 ## 5. Truy vết yêu cầu
 
 | Nhóm yêu cầu | Use case | Acceptance chính |
 | --- | --- | --- |
 | FR-GW-01–06 | UC-01/06/12/13 | AT-05/49/50/56/59 |
-| FR-AU-01–08 | UC-01 | AT-01–06/55/56 |
+| FR-AU-01–10 | UC-01/14/15 | AT-01–06/55/56/64/65 |
 | FR-IV-01–06/11 | UC-02/03/04 | AT-07–11/40 |
 | FR-IV-07–10 | UC-05/07/08/09 | AT-12–17/22–27/46 |
 | FR-BK-01–12 | UC-05–09/12/13 | AT-12–27/41–49/57 |
 | FR-PY-01–12 | UC-06/07/09/10/11 | AT-12/13/20/26–39/50/52/60 |
 | FR-UI-01–08 | UC-01–06/08/11/13 | AT-53/54/56 |
+| Thống kê doanh thu | UC-16 | AT-66 |
 | NFR-01–07 | UC-05–12 | AT-13–17/23–27/36–48 |
 | NFR-08–10 | UC-02/06 | AT-61/62 |
 | NFR-11–18 | UC-01/03/06/11 | AT-01–06/39/50/55/56/60 |

@@ -229,3 +229,21 @@ Actor: Customer/Admin theo quyền. Liên quan FR-UI-03–08, FR-BK-09/12, NFR-1
 Customer xem booking snapshot, state, reason, allowedActions và trạng thái payment/refund của mình. Admin xem lịch toàn cơ sở, Saga step/age/lastError, queue retry/DLQ metadata, receipt/refund review. Mọi view là read; GET không tạo hold/payment/refund.
 
 UI phải thể hiện “đang xử lý”, “chưa xác định”, “đang hoàn” rõ ràng. Nếu upstream chưa có dữ liệu payment, response/UI thể hiện chưa sẵn sàng, không suy ra khách chưa chuyển tiền. Làm mới trang đọc lại server, không lấy state cache frontend làm sự thật.
+
+## UC-14 — Xem hồ sơ và đổi mật khẩu
+
+1. Khách đăng nhập rồi mở Hồ sơ của tôi. Identity trả tên, email và vai trò từ phiên đang dùng.
+2. Khách nhập mật khẩu hiện tại và nhập lại mật khẩu mới. Mật khẩu hiện tại sai trả CURRENT_PASSWORD_INVALID và khách có thể sửa rồi gửi lại.
+3. Đổi thành công thu hồi mọi phiên của tài khoản. Web đưa khách đến màn đăng nhập. Các thiết bị khác dùng mật khẩu mới để đăng nhập lại.
+
+## UC-15 — Quản lý tài khoản khách
+
+1. Admin mở Khách hàng, tìm theo tên/email, lọc theo trạng thái, thêm tài khoản Customer hoặc sửa tên/email.
+2. Admin chọn Khóa và nhập lý do. Identity yêu cầu Booking quyết định dựa trên các đơn có hiệu lực. Nếu có đơn đang hoạt động, Admin có thể mở đơn được trả về.
+3. Nếu khóa thành công, khách không thể đăng nhập hoặc tạo đơn. Admin có thể mở khóa kèm lý do. Tài khoản đã mở khóa cần đăng nhập lại. Nếu chờ kết quả đồng bộ, Admin gửi lại cùng thao tác.
+
+## UC-16 — Xem doanh thu
+
+1. Admin chọn hôm nay, tuần này, tháng này hoặc khoảng tùy chỉnh, rồi chọn gộp theo ngày, tuần hoặc tháng.
+2. Web hiển thị tiền thu gộp, khoản hoàn đã duyệt, khoản đã hoàn và doanh thu ròng. Booking gán đơn đã xác nhận về ngày tạo đơn ở Việt Nam.
+3. Sau khi hủy hoàn tất, tiền hoàn đã duyệt được trừ ở ngày đặt gốc. Khi nhận kết quả hoàn thành công, Booking cập nhật chỉ số tiền đã hoàn.
