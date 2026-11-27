@@ -8,6 +8,12 @@ export function BookingSummary({ booking }: { booking: Booking }) {
       <h2 className="text-lg font-semibold">Chi tiết kỳ lưu trú</h2>
       <dl className="space-y-3 text-sm">
         <div className="flex justify-between gap-3">
+          <dt className="text-muted">Phòng</dt>
+          <dd className="font-medium">
+            {value.roomCode ?? "Chưa lưu mã phòng"}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
           <dt className="text-muted">Nhận phòng</dt>
           <dd>
             {booking.scheduledCheckInAt

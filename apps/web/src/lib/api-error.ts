@@ -23,6 +23,8 @@ const messages: Record<string, string> = {
   QUOTE_ALREADY_USED: "Báo giá đã được dùng. Hãy xem lại lịch sử đặt phòng.",
   INVALID_STATE:
     "Trạng thái hiện tại không cho phép thao tác này. Vui lòng tải lại đơn.",
+  CHECK_IN_CODE_INVALID:
+    "Mã nhận phòng chưa đúng. Kiểm tra lại mã khách cung cấp.",
   CANCELLATION_PENDING: "Đơn đang có yêu cầu hủy chờ duyệt.",
   CANCELLATION_WINDOW_CLOSED: "Đơn đã hết thời hạn gửi yêu cầu hủy.",
   CANCELLATION_TERMS_CHANGED:

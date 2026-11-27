@@ -7,7 +7,8 @@ export type StayView = NonNullable<
   operations["getApiV1AdminBookings"]["parameters"]["query"]
 >["view"];
 export type StayAction =
-  | { operation: "CHECK_IN" | "CHECK_OUT" }
+  | { operation: "CHECK_IN"; code: string }
+  | { operation: "CHECK_OUT" }
   | { operation: "CANCEL"; refundPercent: 0 | 100; reason: string }
   | {
       operation: "APPROVE" | "REJECT";
@@ -37,7 +38,7 @@ const adminStaysApi = baseApi.injectEndpoints({
         });
         switch (action.operation) {
           case "CHECK_IN":
-            return post("check-in", {});
+            return post("check-in", { code: action.code });
           case "CHECK_OUT":
             return post("check-out", {});
           case "CANCEL":

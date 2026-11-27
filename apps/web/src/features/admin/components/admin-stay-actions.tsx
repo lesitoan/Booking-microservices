@@ -5,7 +5,7 @@ import { ApiError } from "@/components/feedback/api-error";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { BookingDetail } from "@/features/bookings/api/bookings-api";
 import { CancellationStatus } from "@/features/bookings/components/cancellation-status";
@@ -29,6 +29,7 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
   const [manage, mutation] = useManageAdminStayMutation();
   const once = useIdempotentAction("admin-stay:" + booking.bookingId);
   const [operation, setOperation] = useState<Operation>();
+  const [checkInCode, setCheckInCode] = useState("");
   const [reason, setReason] = useState("");
   const [refund, setRefund] = useState<"0" | "100" | "">("");
   const stay = booking.stay;
@@ -39,7 +40,8 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
   const valid =
     operation &&
     (!requiresReason || reason.trim()) &&
-    (operation !== "CANCEL" || refund !== "");
+    (operation !== "CANCEL" || refund !== "") &&
+    (operation !== "CHECK_IN" || /^[2-9A-HJ-NP-Z]{7}$/.test(checkInCode));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,6 +60,8 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
         refundPercent: refund === "100" ? 100 : 0,
         reason: reason.trim(),
       };
+    } else if (operation === "CHECK_IN") {
+      action = { operation, code: checkInCode };
     } else {
       action = { operation };
     }
@@ -65,6 +69,7 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
       await once(action, (key) =>
         manage({ id: booking.bookingId, key, action }).unwrap(),
       );
+      setCheckInCode("");
       setOperation(undefined);
     } catch {
       // Keep the dialog open so the error and retry remain visible.
@@ -73,6 +78,7 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
 
   function open(action: Operation) {
     mutation.reset();
+    setCheckInCode("");
     setReason("");
     setRefund("");
     setOperation(action);
@@ -121,7 +127,7 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
         title={operation ? labels[operation] : "Xác nhận thao tác"}
         description={
           operation === "CHECK_IN"
-            ? "Xác nhận sau khi đã kiểm tra thông tin đơn và giao phòng cho khách."
+            ? "Nhập mã 7 ký tự khách cung cấp để xác nhận nhận phòng."
             : operation === "CHECK_OUT"
               ? "Xác nhận sau khi khách đã bàn giao phòng."
               : operation === "REJECT"
@@ -130,6 +136,25 @@ export function AdminStayActions({ booking }: { booking: BookingDetail }) {
         }
       >
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+          {operation === "CHECK_IN" && (
+            <label className="grid gap-2 text-sm">
+              Mã nhận phòng
+              <Input
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                required
+                maxLength={7}
+                value={checkInCode}
+                onChange={(event) => {
+                  setCheckInCode(event.target.value.toUpperCase().trim());
+                  if (mutation.isError) mutation.reset();
+                }}
+                disabled={mutation.isLoading}
+                className="font-mono tracking-widest"
+              />
+            </label>
+          )}
           {operation === "APPROVE" && cancellation && (
             <p className="text-sm">
               Số tiền đã chốt{" "}

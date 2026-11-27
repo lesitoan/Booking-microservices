@@ -565,7 +565,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record actual guest arrival
+         * Verify the guest check-in code and record arrival
          * @description Role ADMIN.
          */
         post: operations["postApiV1AdminBookingsIdCheckIn"];
@@ -968,6 +968,7 @@ export interface components {
             quoteId: string;
             /** Format: uuid */
             roomId: string;
+            roomCode?: string;
             /** Format: uuid */
             ownerId?: string;
             /** Format: date */
@@ -1098,6 +1099,7 @@ export interface components {
                 /** @example 550000 */
                 amount: string;
             } | null;
+            checkInCode: string | null;
             adminActions: ("DECIDE_CANCELLATION" | "CANCEL" | "CHECK_IN" | "CHECK_OUT")[];
         };
         booking_Booking: {
@@ -1122,6 +1124,7 @@ export interface components {
                 quoteId: string;
                 /** Format: uuid */
                 roomId: string;
+                roomCode?: string;
                 /** Format: date */
                 checkIn: string;
                 /** Format: date */
@@ -5754,9 +5757,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    code: string;
+                };
             };
         };
         responses: {

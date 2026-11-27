@@ -22,8 +22,11 @@ export function useBookingDetail(id: string) {
         ? 2000
         : cancellation?.status === "PENDING" || cached.data.stay?.customerRefund
           ? 10000
-          : 0,
+          : cached.data.state === "CONFIRMED" && !cached.data.checkedOutAt
+            ? 15000
+            : 0,
     skipPollingIfUnfocused: true,
+    refetchOnFocus: true,
     refetchOnMountOrArgChange: true,
   });
   const [act, action] = useBookingActionMutation();

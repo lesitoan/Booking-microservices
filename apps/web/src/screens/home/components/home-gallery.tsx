@@ -1,13 +1,13 @@
 "use client";
 import Image from "next/image";
-import { Images, Maximize2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Images, Maximize2 } from "lucide-react";
 import { HOMESTAY } from "@/lib/constants/homestay";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { ImageGalleryDialog } from "@/components/ui/image-gallery-dialog";
+import { useImageGallery } from "@/hooks/use-image-gallery";
 import { SectionHeading } from "./section-heading";
-import { useHomeGallery } from "../hooks/use-home-gallery";
 export function HomeGallery() {
-  const model = useHomeGallery();
+  const model = useImageGallery(HOMESTAY.images);
   return (
     <section
       id="khong-gian"
@@ -57,49 +57,7 @@ export function HomeGallery() {
           </button>
         ))}
       </div>
-      <Dialog
-        open={model.index !== null}
-        onOpenChange={(open) => {
-          if (!open) model.close();
-        }}
-        title="Không gian Làng Lá HomeStay"
-        description="Khám phá bộ ảnh của homestay. Dùng phím mũi tên để chuyển ảnh."
-        size="wide"
-      >
-        {model.image && (
-          <div className="space-y-4">
-            <div className="relative h-[55dvh] overflow-hidden rounded-xl bg-background">
-              <Image
-                src={model.image.src}
-                alt={model.image.alt}
-                fill
-                sizes="90vw"
-                className="object-contain"
-                unoptimized
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <Button
-                aria-label="Ảnh trước trong thư viện"
-                onClick={model.previous}
-              >
-                <ChevronLeft />
-                Trước
-              </Button>
-              <span className="text-sm text-muted">
-                {(model.index ?? 0) + 1} / {HOMESTAY.images.length}
-              </span>
-              <Button
-                aria-label="Ảnh tiếp theo trong thư viện"
-                onClick={model.next}
-              >
-                Sau
-                <ChevronRight />
-              </Button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+      <ImageGalleryDialog gallery={model} title="Không gian Làng Lá HomeStay" />
     </section>
   );
 }

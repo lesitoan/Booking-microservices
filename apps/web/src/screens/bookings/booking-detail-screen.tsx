@@ -4,10 +4,15 @@ import { useCallback, useState } from "react";
 import { useBookingDetail } from "./use-booking-detail";
 import { SessionGate } from "@/features/auth/components/session-gate";
 import { BookingCancellation } from "@/features/bookings/components/booking-cancellation";
+import { BookingCheckInCode } from "@/features/bookings/components/booking-check-in-code";
 import { BookingSummary } from "@/features/bookings/components/booking-summary";
 import { FinancialSummary } from "@/features/bookings/components/financial-summary";
 import { PaymentPanel } from "@/features/payments/components/payment-panel";
-import { bookingLabels, statusTone } from "@/features/bookings/lib/status";
+import {
+  bookingLabels,
+  statusTone,
+  stayStatus,
+} from "@/features/bookings/lib/status";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -79,6 +84,10 @@ function BookingDetail({ id }: { id: string }) {
       : undefined;
   const startingPayment =
     model.action.isLoading && model.action.originalArgs?.action === "pay";
+  const currentStay = stayStatus(value);
+  const status =
+    currentStay?.label ?? bookingLabels[value.state] ?? "Đang cập nhật";
+  const checkInCode = value.stay?.checkInCode;
   return (
     <main
       ref={keepPaymentHeight}
@@ -93,16 +102,12 @@ function BookingDetail({ id }: { id: string }) {
       </Link>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">
-            {bookingLabels[value.state]}
-          </h1>
+          <h1 className="text-2xl font-semibold">{status}</h1>
           <p className="mt-2 break-all text-xs text-muted">
             Mã đặt phòng: {value.bookingId}
           </p>
         </div>
-        <Badge tone={statusTone(value.state)}>
-          {bookingLabels[value.state]}
-        </Badge>
+        <Badge tone={statusTone(value.state)}>{status}</Badge>
       </header>
       {model.booking.error && (
         <Card>
@@ -123,13 +128,12 @@ function BookingDetail({ id }: { id: string }) {
               <Loading label="Đang giữ phòng. Vui lòng chờ..." />
             ) : (
               <p className="text-sm text-muted">
-                {value.state === "CONFIRMED"
-                  ? "Kỳ lưu trú của bạn đã được xác nhận."
-                  : value.state === "AWAITING_PAYMENT"
+                {currentStay?.message ??
+                  (value.state === "AWAITING_PAYMENT"
                     ? "Phòng đã được giữ tạm. Bắt đầu thanh toán trước khi hết thời gian giữ."
                     : value.state === "FAILED" || value.state === "CANCELLED"
                       ? "Yêu cầu đã kết thúc. Bạn có thể tìm phòng và tạo yêu cầu mới."
-                      : "Hệ thống đang xử lý. Kết quả sẽ cập nhật từ máy chủ."}
+                      : "Hệ thống đang xử lý. Kết quả sẽ cập nhật từ máy chủ.")}
               </p>
             )}
             {model.countdown && value.state === "AWAITING_PAYMENT" && (
@@ -175,6 +179,7 @@ function BookingDetail({ id }: { id: string }) {
               )}
             </div>
           </Card>
+          {checkInCode && <BookingCheckInCode code={checkInCode} />}
           {value.stay && <BookingCancellation booking={value} />}
           {value.attemptId && value.allowedActions.includes("VIEW_PAYMENT") && (
             <PaymentPanel

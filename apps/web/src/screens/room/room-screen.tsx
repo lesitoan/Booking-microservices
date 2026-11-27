@@ -6,7 +6,7 @@ import {
   useRoomQuery,
   usePropertyQuery,
 } from "@/features/catalog/api/catalog-api";
-import { RoomPhoto } from "@/features/catalog/components/room-photo";
+import { RoomGallery } from "@/features/catalog/components/room-gallery";
 import { QuotePanel } from "@/features/catalog/components/quote-panel";
 import {
   parseRoomFilters,
@@ -47,7 +47,11 @@ export function RoomScreen({ id }: { id: string }) {
       </div>
       <div className="grid gap-7 lg:grid-cols-[1.4fr_1fr]">
         <section className="min-w-0 space-y-6">
-          <RoomPhoto url={value.imageUrls[0]} code={value.code} large />
+          <RoomGallery
+            key={value.id}
+            imageUrls={value.imageUrls}
+            code={value.code}
+          />
           <div className="space-y-3">
             <h2 className="text-xl font-semibold">Không gian của bạn</h2>
             <p className="whitespace-pre-line text-sm leading-7 text-muted">
