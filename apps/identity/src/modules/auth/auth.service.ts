@@ -84,6 +84,9 @@ export class AuthService {
       expiresIn: 120,
     };
   }
+  accountGateToken() {
+    return this.token('identity', 'booking', { kind: 'service', scope: 'booking:account-gate' }, 30);
+  }
   private token(
     subject: string,
     audience: string,

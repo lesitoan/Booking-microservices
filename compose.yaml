@@ -81,6 +81,7 @@ services:
     env_file: ${IDENTITY_ENV_FILE:-./apps/identity/.env.dev}
     environment:
       <<: *container-network
+      BOOKING_URL: http://edge:8083
 
   inventory-migrate:
     <<: *ca

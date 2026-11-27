@@ -1,7 +1,7 @@
 // Owned by this service; validators are imported only from its own build.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
-import { registration, credentials, changePassword, emptyBody, serviceTokenRequest } from '../dist/contracts/identity.js';
+import { accountStates, adminUserSearch, adminUserStateChange, adminUserUpdate, registration, credentials, changePassword, emptyBody, serviceTokenRequest } from '../dist/contracts/identity.js';
 const text = { type: 'string' };
 const bool = { type: 'boolean' };
 const integer = { type: 'integer' };
@@ -17,6 +17,8 @@ const schemas = {
     }),
     User: object({ id, email: { type: 'string', format: 'email' }, displayName: text, role: { enum: ['CUSTOMER', 'ADMIN'] } }),
     Login: object({ accessToken: text, expiresIn: integer, user: ref('User') }),
+    AdminUser: object({ id, email: { type: 'string', format: 'email' }, displayName: text,
+        accountState: { type: 'string', enum: accountStates }, createdAt: { type: 'string', format: 'date-time' } }),
     Health: object({ status: { enum: ['UP', 'DOWN'] } })
 };
 const routes = [
@@ -28,6 +30,12 @@ const routes = [
     { method: 'post', path: '/api/v1/auth/logout', summary: 'Revoke the current refresh family', who: 'refresh', body: emptyBody, result: object({ loggedOut: bool }), optionalBody: true },
     { method: 'get', path: '/api/v1/auth/me', summary: 'Read current user', who: 'user', result: ref('User') },
     { method: 'post', path: '/api/v1/auth/password', summary: 'Change own password and revoke sessions', who: 'user', body: changePassword, result: object({ changed: bool }) },
+    { method: 'get', path: '/api/v1/admin/users', summary: 'Search customer accounts', who: 'ADMIN', query: adminUserSearch, paged: true, result: array(ref('AdminUser')) },
+    { method: 'post', path: '/api/v1/admin/users', summary: 'Create a customer account', who: 'ADMIN', body: registration, code: 201, result: ref('AdminUser') },
+    { method: 'get', path: '/api/v1/admin/users/{id}', summary: 'Read a customer account', who: 'ADMIN', result: ref('AdminUser') },
+    { method: 'patch', path: '/api/v1/admin/users/{id}', summary: 'Edit customer details', who: 'ADMIN', body: adminUserUpdate, result: ref('AdminUser') },
+    { method: 'post', path: '/api/v1/admin/users/{id}/lock', summary: 'Lock a customer without active bookings', who: 'ADMIN', body: adminUserStateChange, result: ref('AdminUser') },
+    { method: 'post', path: '/api/v1/admin/users/{id}/unlock', summary: 'Unlock a customer account', who: 'ADMIN', body: adminUserStateChange, result: ref('AdminUser') },
     { method: 'get', path: '/api/v1/auth/.well-known/jwks.json', summary: 'Public verification keys', raw: true, result: object({ keys: array(object({ kty: text, kid: text, alg: text, use: text, n: text, e: text })) }) },
     { method: 'post', path: '/internal/v1/identity/service-tokens', summary: 'Issue an allowlisted service token', who: 'serviceClient', body: serviceTokenRequest,
         result: object({ accessToken: text, expiresIn: integer }) }

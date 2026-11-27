@@ -5,6 +5,9 @@ const v1 = '/api/v1';
 const routes: [string, string, Service][] = [
   ['POST', '/auth/(register|login|refresh|logout|password)', 'identity'],
   ['GET', '/auth/(me|\\.well-known/jwks\\.json)', 'identity'],
+  ['GET|POST', '/admin/users', 'identity'],
+  ['GET|PATCH', '/admin/users/' + id, 'identity'],
+  ['POST', '/admin/users/' + id + '/(lock|unlock)', 'identity'],
   ['GET', '/(property|rooms|rooms/' + id + ')', 'inventory'],
   ['GET', '/availability-calendar', 'inventory'],
   ['GET', '/admin/availability-calendar', 'inventory'],

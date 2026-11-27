@@ -8,6 +8,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details: unknown[] = [],
   ) {
     super(message);
   }
@@ -78,7 +79,7 @@ export function errorResponse(
   }
   if (problem.code === 'REQUEST_IN_PROGRESS') res.set('Retry-After', '1');
   res.status(problem.status).json({
-    error: { code: problem.code, message: problem.message, details: [] },
+    error: { code: problem.code, message: problem.message, details: problem.details },
     correlationId: res.locals.correlationId,
   });
 }

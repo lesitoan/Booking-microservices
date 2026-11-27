@@ -16,6 +16,7 @@ import { latestCancellation } from './cancellations.repository';
 import { Participants } from '../participants/participants.service';
 import { applyRefund, issueRefunds, stageRecovery } from './recovery.repository';
 import { confirmedCancellationReason, handleConfirmedCancellation } from './confirmed-cancellation';
+import { assertOwnerCanBook } from './account-booking-gate';
 
 import type { Booking, Saga } from './bookings.repository';
 import {
@@ -77,6 +78,7 @@ export class BookingWorkflowService {
     const sagaId = randomUUID();
     const reservationId = randomUUID();
     const attemptId = randomUUID();
+    await assertOwnerCanBook(db, owner);
     const at = await dbNow(db);
     if (Date.parse(snapshot.expiresAt) <= at.getTime())
       throw new ApiError(409, 'QUOTE_EXPIRED', 'Quote has expired.');

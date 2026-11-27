@@ -16,6 +16,10 @@ export const bookingStates = [
 export type BookingState = (typeof bookingStates)[number];
 
 export const createBooking = z.strictObject({ quoteId: uuid });
+export const accountGateChange = z.strictObject({
+  version: z.number().int().min(1).max(2147483647),
+  blocked: z.boolean(),
+});
 export const bookingSearch = z.strictObject({
   state: z.enum(bookingStates).optional(),
   ...pagination,

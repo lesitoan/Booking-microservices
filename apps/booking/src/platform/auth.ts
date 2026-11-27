@@ -87,3 +87,9 @@ export async function requireBooking(
     throw new ApiError(403, 'FORBIDDEN', 'The service token lacks the required scope.');
   }
 }
+
+export async function requireIdentityGate(request: Request): Promise<void> {
+  const claims = await verify(request, 'booking');
+  if (claims.kind !== 'service' || claims.sub !== 'identity' || claims.scope !== 'booking:account-gate')
+    throw new ApiError(403, 'FORBIDDEN', 'Identity account gate credentials are required.');
+}

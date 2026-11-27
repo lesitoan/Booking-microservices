@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
-import { adminCalendarStatusSearch, adminCancelConfirmed, adminCheckIn, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, checkInCode, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
+import { accountGateChange, adminCalendarStatusSearch, adminCancelConfirmed, adminCheckIn, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, checkInCode, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const integer = { type: 'integer' };
@@ -70,6 +70,9 @@ const reason = z.string().trim().min(1).max(255);
 const routes = [
     { method: 'get', path: '/health/live', summary: 'Process liveness', raw: true, result: ref('Health') },
     { method: 'get', path: '/health/ready', summary: 'Dependency readiness', raw: true, result: ref('Health') },
+    { method: 'put', path: '/internal/v1/booking/account-gates/{id}', summary: 'Set account eligibility to create bookings', who: 'service', body: accountGateChange,
+        description: 'Identity only. Same owner and version replay the previous result, including the booking that prevented locking.',
+        result: object({ version: integer, blocked: { type: 'boolean' }, blockingBookingId: nullable(id), blockingState: nullable(states) }) },
     { method: 'post', path: '/api/v1/bookings', summary: 'Request a hold from a quote', who: 'CUSTOMER', key: true, body: createBooking, code: 202, result: ref('BookingAccepted') },
     { method: 'get', path: '/api/v1/bookings', summary: 'List my bookings', who: 'CUSTOMER', query: bookingSearch, paged: true, result: array(ref('Booking')) },
     { method: 'get', path: '/api/v1/bookings/{id}', summary: 'Read booking detail and stay operations', who: 'user', result: ref('BookingDetail'), description: 'Customer sees their own booking. Admin may read bookings.' },

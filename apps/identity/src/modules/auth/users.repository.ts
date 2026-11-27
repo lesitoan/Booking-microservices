@@ -40,25 +40,34 @@ export class UsersRepository {
   register(email: string, displayName: string, password: string): Promise<User> {
     return this.create(email, displayName, password, 'CUSTOMER');
   }
+  createCustomer(actorUserId: string, email: string, displayName: string, password: string) {
+    return this.create(email, displayName, password, 'CUSTOMER', actorUserId);
+  }
   private async create(
     email: string,
     displayName: string,
     password: string,
     role: User['role'],
+    actorUserId?: string,
   ): Promise<User> {
     try {
-      return userView(
-        await this.database.client.user.create({
+      const passwordHash = await wrapHash(password);
+      return await this.database.client.$transaction(async (tx) => {
+        const user = await tx.user.create({
           data: {
             id: randomUUID(),
             email,
             displayName,
-            passwordHash: await wrapHash(password),
+            passwordHash,
             role,
           },
           select: publicUser,
-        }),
-      );
+        });
+        if (actorUserId) await tx.identityAudit.create({
+          data: { action: 'CUSTOMER_CREATED', actorUserId, userId: user.id },
+        });
+        return userView(user);
+      });
     } catch (error) {
       if (sqlCode(error) === '23505')
         throw new ApiError(409, 'EMAIL_ALREADY_EXISTS', 'Email is already registered.');
@@ -88,9 +97,9 @@ export class UsersRepository {
       familyId = randomUUID();
     const sessionVersion = await this.database.client.$transaction(async (tx) => {
       const [current] = await tx.$queryRawUnsafe<
-        { password_hash: string; account_state: string; session_version: number }[]
-      >('SELECT password_hash,account_state,session_version FROM users WHERE id=$1::uuid FOR UPDATE', user.id);
-      if (!current || current.password_hash !== found.passwordHash)
+        { email: string; password_hash: string; account_state: string; session_version: number }[]
+      >('SELECT email,password_hash,account_state,session_version FROM users WHERE id=$1::uuid FOR UPDATE', user.id);
+      if (!current || current.email !== email || current.password_hash !== found.passwordHash)
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is invalid.');
       if (!canSignIn(current.account_state))
         throw new ApiError(403, 'ACCOUNT_LOCKED', 'The account is locked.');
