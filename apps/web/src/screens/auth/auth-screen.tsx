@@ -20,6 +20,11 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
         <h1 className="text-2xl font-semibold">
           {registering ? "Tạo tài khoản" : "Đăng nhập"}
         </h1>
+        {!registering && model.passwordChanged && (
+          <p role="status" className="bg-success-bg p-3 text-sm text-success">
+            Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới.
+          </p>
+        )}
         {model.created ? (
           <div role="status" className="space-y-4">
             <CheckCircle2 className="text-success" aria-hidden />

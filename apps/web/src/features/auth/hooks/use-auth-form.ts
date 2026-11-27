@@ -80,6 +80,7 @@ export function useAuthForm(mode: "login" | "register") {
     submit,
     created,
     returnTo,
+    passwordChanged: params.get("passwordChanged") === "1",
     busy: loginState.isLoading || registerState.isLoading,
     error: mode === "login" ? loginState.error : registerState.error,
   };

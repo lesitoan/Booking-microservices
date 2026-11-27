@@ -33,7 +33,11 @@ export const baseQuery: BaseQueryFn<
     .accessToken;
   let result = await raw(args, api, options);
   const url = typeof args === "string" ? args : args.url;
-  if (result.error?.status !== 401 || url.startsWith("/auth/")) return result;
+  if (
+    result.error?.status !== 401 ||
+    (url.startsWith("/auth/") && url !== "/auth/me")
+  )
+    return result;
   const release = await refreshMutex.acquire();
   try {
     const currentToken = (api.getState() as { auth: AuthState }).auth

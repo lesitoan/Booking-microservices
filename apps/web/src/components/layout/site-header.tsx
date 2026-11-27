@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, ArrowUpRight } from "lucide-react";
+import { LogOut, ArrowUpRight, UserRound } from "lucide-react";
 import { MobileNavigation } from "./mobile-navigation";
 import { cn } from "@/lib/cn";
 import { SiteBrand } from "./site-brand";
@@ -23,6 +23,10 @@ export function SiteHeader() {
       : auth.user
         ? { href: "/bookings", label: "Đặt phòng của tôi" }
         : { href: "/login", label: "Đăng nhập / Đăng ký" };
+  const profile =
+    auth.user?.role === "CUSTOMER"
+      ? { href: "/profile", label: "Hồ sơ của tôi" }
+      : null;
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-border-strong bg-surface">
@@ -57,6 +61,20 @@ export function SiteHeader() {
                 >
                   {account.label} <ArrowUpRight aria-hidden size={16} />
                 </Link>
+                {profile && (
+                  <Link
+                    href={profile.href}
+                    aria-label={profile.label}
+                    title={profile.label}
+                    aria-current={path === profile.href ? "page" : undefined}
+                    className={cn(
+                      buttonVariants({ size: "icon" }),
+                      "hidden lg:inline-flex",
+                    )}
+                  >
+                    <UserRound aria-hidden size={18} />
+                  </Link>
+                )}
                 <Button
                   aria-label="Đăng xuất"
                   title={"Đăng xuất " + auth.user.displayName}
@@ -75,7 +93,9 @@ export function SiteHeader() {
                 Đăng nhập
               </Link>
             )}
-            <MobileNavigation links={[...links, account]} />
+            <MobileNavigation
+              links={[...links, account, ...(profile ? [profile] : [])]}
+            />
           </div>
         </div>
       </header>

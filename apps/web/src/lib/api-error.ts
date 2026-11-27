@@ -16,6 +16,13 @@ const messages: Record<string, string> = {
     "Yêu cầu này đã được ghi nhận với nội dung khác. Hãy tải lại dữ liệu.",
 
   INVALID_CREDENTIALS: "Email hoặc mật khẩu chưa chính xác.",
+  CURRENT_PASSWORD_INVALID: "Mật khẩu hiện tại chưa chính xác.",
+  SESSION_REVOKED: "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.",
+  ACCOUNT_LOCKED: "Tài khoản đã bị khóa. Vui lòng liên hệ cơ sở lưu trú.",
+  ACTIVE_BOOKING_EXISTS:
+    "Chưa thể khóa tài khoản vì khách còn đơn đặt phòng đang hoạt động.",
+  ACCOUNT_CHANGE_PENDING:
+    "Thay đổi đang chờ xử lý. Vui lòng thử lại cùng thao tác.",
   EMAIL_ALREADY_EXISTS: "Email này đã được đăng ký.",
   ROOM_UNAVAILABLE:
     "Phòng vừa hết trống trong khoảng ngày này. Vui lòng chọn ngày khác.",
