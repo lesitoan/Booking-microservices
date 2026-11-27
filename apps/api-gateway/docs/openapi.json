@@ -8601,7 +8601,7 @@
             "payment_accessToken": []
           }
         ],
-        "description": "Customer sees their own payments. Admin may read payments.",
+        "description": "Customer sees their own payments. Admin may read payments. Includes reconciliation history and refunds grouped by linked receipt.",
         "parameters": [
           {
             "name": "id",
@@ -12094,6 +12094,12 @@
                   ]
                 }
               },
+              "transactions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/payment_ReconciliationTransaction"
+                }
+              },
               "updatedAt": {
                 "type": "string",
                 "format": "date-time"
@@ -12170,6 +12176,104 @@
           "updatedAt",
           "financialSummary",
           "instruction"
+        ]
+      },
+      "payment_ReconciliationTransaction": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,13}$",
+            "example": "550000"
+          },
+          "bankTransactionAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reviewId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reviewId",
+                "reason",
+                "state"
+              ]
+            }
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "receiptId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "refundId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,13}$",
+                    "example": "550000"
+                  },
+                  "updatedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "receiptId",
+                  "refundId",
+                  "state",
+                  "amount",
+                  "updatedAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "receiptId",
+          "amount",
+          "bankTransactionAt",
+          "disposition",
+          "reviews",
+          "refund"
         ]
       },
       "payment_Review": {

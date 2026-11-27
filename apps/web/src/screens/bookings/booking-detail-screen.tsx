@@ -183,7 +183,10 @@ function BookingDetail({ id }: { id: string }) {
               preparingUntil={preparingUntil}
             />
           )}
-          <FinancialSummary value={value.financialSummary} />
+          <FinancialSummary
+            attemptId={value.attemptId}
+            value={value.financialSummary}
+          />
         </div>
         <BookingSummary booking={value} />
       </div>

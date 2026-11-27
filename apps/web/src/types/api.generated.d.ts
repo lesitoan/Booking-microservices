@@ -704,7 +704,7 @@ export interface paths {
         };
         /**
          * Read payment and transfer instruction
-         * @description Customer sees their own payments. Admin may read payments.
+         * @description Customer sees their own payments. Admin may read payments. Includes reconciliation history and refunds grouped by linked receipt.
          */
         get: operations["getApiV1PaymentsId"];
         put?: never;
@@ -1269,6 +1269,7 @@ export interface components {
                     /** Format: date-time */
                     updatedAt: string;
                 }[];
+                transactions?: components["schemas"]["payment_ReconciliationTransaction"][];
                 /** Format: date-time */
                 updatedAt?: string;
             };
@@ -1283,6 +1284,31 @@ export interface components {
                 /** Format: date-time */
                 deadline: string;
                 qrUrl: string | null;
+            } | null;
+        };
+        payment_ReconciliationTransaction: {
+            /** Format: uuid */
+            receiptId: string;
+            /** @example 550000 */
+            amount: string;
+            /** Format: date-time */
+            bankTransactionAt: string;
+            disposition: string;
+            reviews: {
+                /** Format: uuid */
+                reviewId: string;
+                reason: string;
+                state: string;
+            }[];
+            refund: {
+                /** Format: uuid */
+                receiptId: string;
+                refundId: string | null;
+                state: string;
+                /** @example 550000 */
+                amount: string;
+                /** Format: date-time */
+                updatedAt: string;
             } | null;
         };
         payment_Review: {

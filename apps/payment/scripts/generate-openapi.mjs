@@ -16,11 +16,13 @@ const array = (items) => ({ type: 'array', items });
 const object = (properties, required = Object.keys(properties)) => ({
     type: 'object', properties, required,
 });
+const paymentRefundSummary = object({ receiptId: id, refundId: nullable(id), state: text, amount: moneyString, updatedAt: dateTime });
 const financial = object({
     allocationId: nullable(id),
     issues: array(object({ reviewId: id, reason: text })),
     reviews: array(object({ reviewId: id, reason: text })),
-    refunds: array(object({ receiptId: id, refundId: nullable(id), state: text, amount: moneyString, updatedAt: dateTime })),
+    refunds: array(paymentRefundSummary),
+    transactions: array(ref('ReconciliationTransaction')),
     updatedAt: dateTime,
 }, ['allocationId']);
 const schemas = {
@@ -34,6 +36,11 @@ const schemas = {
             paymentCode: { type: 'string', pattern: '^BK[0-9]{8}$' }, amount: moneyString, currency: { const: 'VND' },
             bankName: text, accountNumber: text, deadline: dateTime, qrUrl: nullable({ type: 'string', format: 'uri' }),
         })),
+    }),
+    ReconciliationTransaction: object({
+        receiptId: id, amount: moneyString, bankTransactionAt: dateTime, disposition: text,
+        reviews: array(object({ reviewId: id, reason: text, state: text })),
+        refund: nullable(paymentRefundSummary),
     }),
     Review: object({ reviewId: id, receiptId: id, reason: text, state: text, mappingState: text, amount: moneyString, direction: text, accountLast4: text, createdAt: dateTime }),
     Refund: object({ refundId: id, receiptId: id, bookingId: nullable(id), amount: moneyString, state: text, lastError: nullable(text), createdAt: dateTime, updatedAt: dateTime }),
@@ -58,7 +65,7 @@ const reason = z.string().trim().min(1).max(255);
 const routes = [
     { method: 'get', path: '/health/live', summary: 'Process liveness', raw: true, result: ref('Health') },
     { method: 'get', path: '/health/ready', summary: 'Dependency readiness', raw: true, result: ref('Health') },
-    { method: 'get', path: '/api/v1/payments/{id}', summary: 'Read payment and transfer instruction', who: 'user', result: ref('Payment'), description: 'Customer sees their own payments. Admin may read payments.' },
+    { method: 'get', path: '/api/v1/payments/{id}', summary: 'Read payment and transfer instruction', who: 'user', result: ref('Payment'), description: 'Customer sees their own payments. Admin may read payments. Includes reconciliation history and refunds grouped by linked receipt.' },
     { method: 'post', path: '/api/v1/payments/{id}/check', summary: 'Request payment reconciliation', who: 'CUSTOMER', key: true, body: emptyBody, code: 202, result: ref('ReconcileAccepted'), description: 'One job per attempt within a 30 second cooldown.', optionalBody: true },
     { method: 'post', path: '/webhooks/sepay', summary: 'Receive SePay transfer notification', who: 'provider', raw: true, body: ref('WebhookRequest'), code: 201, result: ref('WebhookVerdict'), description: 'A true verdict means the receipt was allocated. The booking still requires Inventory confirmation.' },
     { method: 'get', path: '/api/v1/admin/payments/reviews', summary: 'List receipts under review', who: 'ADMIN', query: paymentSearch, paged: true, result: array(ref('Review')) },

@@ -15,20 +15,58 @@ export class PaymentReader {
         const intent = await tx.paymentAttemptIntent.findUniqueOrThrow({ where: { id } });
         const [allocation, receipts] = await Promise.all([
           tx.receiptAllocation.findUnique({ where: { attemptId: id } }),
-          tx.receipt.findMany({ where: { attemptId: id }, select: { id: true } }),
+          tx.receipt.findMany({
+            where: { attemptId: id },
+            orderBy: [{ bankTransactionAt: 'desc' }, { id: 'desc' }],
+            select: { id: true, amount: true, bankTransactionAt: true, disposition: true },
+          }),
         ]);
         const receiptIds = receipts.map((r) => r.id);
         const [reviews, refunds] = await Promise.all([
           tx.paymentReview.findMany({
-            where: { receiptId: { in: receiptIds }, state: 'OPEN' },
+            where: { receiptId: { in: receiptIds }, ...(internal ? { state: 'OPEN' } : {}) },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, reason: true },
+            select: { id: true, receiptId: true, reason: true, state: true },
           }),
           tx.paymentRefund.findMany({
             where: { receiptId: { in: receiptIds } },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           }),
         ]);
+        const refundSummaries = refunds.map((refund) => ({
+          refundId: refund.id,
+          receiptId: refund.receiptId,
+          state: refund.state,
+          amount: refund.amount.toString(),
+          updatedAt: refund.updatedAt,
+        }));
+        const reviewsByReceipt = new Map<
+          string,
+          { reviewId: string; reason: string; state: string }[]
+        >();
+        for (const review of reviews) {
+          const entry = { reviewId: review.id, reason: review.reason, state: review.state };
+          const receiptReviews = reviewsByReceipt.get(review.receiptId);
+          if (receiptReviews) receiptReviews.push(entry);
+          else reviewsByReceipt.set(review.receiptId, [entry]);
+        }
+        const refundsByReceipt = new Map(refundSummaries.map((refund) => [refund.receiptId, refund]));
+        const transactions = internal
+          ? undefined
+          : receipts.flatMap((receipt) => {
+              const receiptReviews = reviewsByReceipt.get(receipt.id) ?? [];
+              const refund = refundsByReceipt.get(receipt.id) ?? null;
+              if (!receiptReviews.length && !refund && receipt.disposition !== 'LATE_PAYMENT')
+                return [];
+              return [{
+                receiptId: receipt.id,
+                amount: receipt.amount.toString(),
+                bankTransactionAt: receipt.bankTransactionAt,
+                disposition: receipt.disposition,
+                reviews: receiptReviews,
+                refund,
+              }];
+            });
         const canPay =
           !intent.instructionsClosed &&
           ['AWAITING_TRANSFER', 'REVIEW_REQUIRED'].includes(attempt.state) &&
@@ -49,14 +87,11 @@ export class PaymentReader {
               : null,
           financialSummary: {
             allocationId: allocation?.id ?? null,
-            reviews: reviews.map((r) => ({ reviewId: r.id, reason: r.reason })),
-            refunds: refunds.map((r) => ({
-              refundId: r.id,
-              receiptId: r.receiptId,
-              state: r.state,
-              amount: r.amount.toString(),
-              updatedAt: r.updatedAt,
-            })),
+            reviews: reviews
+              .filter((review) => review.state === 'OPEN')
+              .map((review) => ({ reviewId: review.id, reason: review.reason })),
+            refunds: refundSummaries,
+            ...(transactions ? { transactions } : {}),
           },
           ...(internal ? { receiptId: allocation?.receiptId ?? null } : {}),
         };
