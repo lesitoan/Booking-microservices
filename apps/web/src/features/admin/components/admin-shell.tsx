@@ -4,6 +4,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
+  UsersRound,
   BedDouble,
   CalendarDays,
   ClipboardList,
@@ -27,6 +28,7 @@ const links = [
   { href: "/admin/calendar", label: "Lịch phòng", icon: CalendarDays },
   { href: "/admin/bookings", label: "Đặt phòng", icon: ClipboardList },
   { href: "/admin/payments", label: "Thanh toán", icon: CreditCard },
+  { href: "/admin/users", label: "Khách hàng", icon: UsersRound },
   { href: "/admin/property", label: "Cài đặt cơ sở", icon: Settings },
 ];
 

@@ -11,6 +11,7 @@ export const baseApi = createApi({
     "Sagas",
     "Reviews",
     "Refunds",
+    "Users",
   ],
   refetchOnFocus: true,
   refetchOnReconnect: true,
