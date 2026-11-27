@@ -8,6 +8,10 @@ export const registration = z.strictObject({
   displayName: z.string().trim().min(1).max(120),
 });
 export const credentials = z.strictObject({ email, password });
+export const changePassword = z.strictObject({ currentPassword: password, newPassword: password })
+  .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword, {
+    path: ['newPassword'], message: 'Choose a different password.',
+  });
 export const emptyBody = z.strictObject({}).default({});
 export const serviceTokenRequest = z.strictObject({
   audience: z.enum(['inventory', 'payment']),

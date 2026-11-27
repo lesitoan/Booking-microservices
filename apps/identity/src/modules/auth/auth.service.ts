@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { createHash, createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto';
 import { SignJWT } from 'jose';
 import type { z } from 'zod';
-import { issuer } from '../../platform/auth';
+import { issuer, type Actor } from '../../platform/auth';
 import { configuredGatewayOriginList, env } from '../../platform/config';
 import { ApiError } from '../../platform/http';
 import { credentials, registration, serviceTokenRequest } from '../../contracts/identity';
@@ -53,6 +53,9 @@ export class AuthService {
   me(id: string) {
     return this.users.get(id);
   }
+  changePassword(principal: Actor, currentPassword: string, newPassword: string) {
+    return this.users.changePassword(principal, currentPassword, newPassword);
+  }
 
   requireOrigin(origin?: string): void {
     if (!this.origins.includes(origin ?? ''))
@@ -84,7 +87,7 @@ export class AuthService {
   private token(
     subject: string,
     audience: string,
-    claims: Record<string, string>,
+    claims: Record<string, string | number>,
     seconds: number,
   ) {
     return new SignJWT(claims)
@@ -96,11 +99,11 @@ export class AuthService {
       .setExpirationTime(Math.floor(Date.now() / 1000) + seconds)
       .sign(this.signingKey);
   }
-  private async session(result: { user: User; refresh: string; maxAge: number }) {
+  private async session(result: { user: User; refresh: string; maxAge: number; sessionVersion: number }) {
     const accessToken = await this.token(
       result.user.id,
       'booking-api',
-      { kind: 'user', role: result.user.role },
+      { kind: 'user', role: result.user.role, sv: result.sessionVersion },
       accessTokenSeconds,
     );
     return { ...result, data: { accessToken, expiresIn: accessTokenSeconds, user: result.user } };

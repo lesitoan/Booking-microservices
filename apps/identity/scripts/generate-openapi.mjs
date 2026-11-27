@@ -1,7 +1,7 @@
 // Owned by this service; validators are imported only from its own build.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
-import { registration, credentials, emptyBody, serviceTokenRequest } from '../dist/contracts/identity.js';
+import { registration, credentials, changePassword, emptyBody, serviceTokenRequest } from '../dist/contracts/identity.js';
 const text = { type: 'string' };
 const bool = { type: 'boolean' };
 const integer = { type: 'integer' };
@@ -27,6 +27,7 @@ const routes = [
     { method: 'post', path: '/api/v1/auth/refresh', summary: 'Rotate refresh cookie', who: 'refresh', body: emptyBody, result: ref('Login'), optionalBody: true },
     { method: 'post', path: '/api/v1/auth/logout', summary: 'Revoke the current refresh family', who: 'refresh', body: emptyBody, result: object({ loggedOut: bool }), optionalBody: true },
     { method: 'get', path: '/api/v1/auth/me', summary: 'Read current user', who: 'user', result: ref('User') },
+    { method: 'post', path: '/api/v1/auth/password', summary: 'Change own password and revoke sessions', who: 'user', body: changePassword, result: object({ changed: bool }) },
     { method: 'get', path: '/api/v1/auth/.well-known/jwks.json', summary: 'Public verification keys', raw: true, result: object({ keys: array(object({ kty: text, kid: text, alg: text, use: text, n: text, e: text })) }) },
     { method: 'post', path: '/internal/v1/identity/service-tokens', summary: 'Issue an allowlisted service token', who: 'serviceClient', body: serviceTokenRequest,
         result: object({ accessToken: text, expiresIn: integer }) }
@@ -90,7 +91,7 @@ function buildRoute(route) {
     const code = route.code ?? 200;
     const result = route.result ?? {};
     const goodHeaders = { 'X-Correlation-Id': { schema: id } };
-    if (/\/auth\/(login|refresh|logout)$/.test(route.path))
+    if (/\/auth\/(login|refresh|logout|password)$/.test(route.path))
         goodHeaders['Set-Cookie'] = {
             description: 'Refresh cookie with HttpOnly and SameSite=Strict.', schema: text,
         };

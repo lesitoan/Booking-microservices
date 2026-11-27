@@ -5,7 +5,7 @@ import { serviceUrl } from './config';
 import { ApiError } from './http';
 
 export type Role = 'CUSTOMER' | 'ADMIN';
-export type Actor = { id: string; role: Role };
+export type Actor = { id: string; role: Role; sessionVersion: number };
 
 const jwks = createRemoteJWKSet(
   new URL('/api/v1/auth/.well-known/jwks.json', serviceUrl('identity')),
@@ -54,7 +54,10 @@ export async function actor(request: Request, required?: Role): Promise<Actor> {
   if (required && role !== required) {
     throw new ApiError(403, 'FORBIDDEN', 'The role cannot access this route.');
   }
-  return { id: id.data, role };
+  const sessionVersion = claims.sv === undefined ? 0 : claims.sv;
+  if (typeof sessionVersion !== 'number' || !Number.isSafeInteger(sessionVersion) || sessionVersion < 0)
+    throw new ApiError(401, 'TOKEN_INVALID', 'Invalid session version.');
+  return { id: id.data, role, sessionVersion };
 }
 
 export async function requireBooking(

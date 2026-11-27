@@ -1,11 +1,11 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { ContractPipe, CurrentActor, PlainResponse, UserAccess } from '../../platform/nest-http';
 import type { Actor } from '../../platform/auth';
 import { profile } from '../../platform/config';
 import { ApiError } from '../../platform/http';
-import { credentials, emptyBody, registration } from '../../contracts/identity';
+import { changePassword, credentials, emptyBody, registration } from '../../contracts/identity';
 import { AuthService } from './auth.service';
 import { SameOriginGuard } from './same-origin.guard';
 
@@ -80,9 +80,24 @@ export class AuthController {
     return { loggedOut: true };
   }
   @Get('me')
+  @Header('Cache-Control', 'no-store')
   @UserAccess()
   me(@CurrentActor() user: Actor) {
     return this.auth.me(user.id);
+  }
+
+  @Post('password')
+  @HttpCode(200)
+  @UserAccess()
+  async password(
+    @CurrentActor() user: Actor,
+    @Body(new ContractPipe(changePassword)) input: z.infer<typeof changePassword>,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    await this.auth.changePassword(user, input.currentPassword, input.newPassword);
+    response.clearCookie(cookieName, cookieOptions(request)).set('Cache-Control', 'no-store');
+    return { changed: true };
   }
 
   @Get('.well-known/jwks.json')

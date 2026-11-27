@@ -86,8 +86,8 @@ export class GatewayService implements OnModuleDestroy {
     const service = upstreamFor(request.method, path);
     if (!service) throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
     const sessionAuth =
-      service === 'identity' && /^\/api\/v1\/auth\/(login|refresh|logout|register)$/.test(path);
-    const entryAuth = sessionAuth && /\/(login|register)$/.test(path);
+      service === 'identity' && /^\/api\/v1\/auth\/(login|refresh|logout|register|password)$/.test(path);
+    const entryAuth = sessionAuth && /\/(login|register|password)$/.test(path);
     const bookingMutation =
       service === 'booking' && request.method === 'POST' && path.startsWith('/api/v1/bookings');
     const group = webhook

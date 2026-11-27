@@ -29,6 +29,7 @@ import type { z } from 'zod';
 import { actor, requireBooking, type Actor, type Role } from './auth';
 import { ApiError, errorResponse, parse } from './http';
 import type { ListMeta } from '../contracts/http';
+import { IdentityDatabase } from '../modules/database/identity-database';
 
 const userRole = Symbol('userRole');
 const serviceScope = Symbol('serviceScope');
@@ -60,14 +61,22 @@ export const CurrentActor = createParamDecorator(
 
 @Injectable()
 export class UserGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(private readonly reflector: Reflector, private readonly database: IdentityDatabase) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const role = this.reflector.getAllAndOverride<Role | null>(userRole, [
       context.getHandler(),
       context.getClass(),
     ]);
     const http = context.switchToHttp();
-    http.getResponse<Response>().locals.actor = await actor(http.getRequest(), role ?? undefined);
+    const principal = await actor(http.getRequest(), role ?? undefined);
+    const user = await this.database.client.user.findUnique({
+      where: { id: principal.id },
+      select: { role: true, accountState: true, sessionVersion: true },
+    });
+    if (!user || user.role !== principal.role || user.sessionVersion !== principal.sessionVersion ||
+        !['ACTIVE', 'LOCKING'].includes(user.accountState))
+      throw new ApiError(401, 'SESSION_REVOKED', 'The session is no longer valid.');
+    http.getResponse<Response>().locals.actor = principal;
     return true;
   }
 }

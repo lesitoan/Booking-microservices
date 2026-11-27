@@ -3,7 +3,7 @@ import type { Service } from '../../platform/config';
 const id = '[0-9a-fA-F-]{36}';
 const v1 = '/api/v1';
 const routes: [string, string, Service][] = [
-  ['POST', '/auth/(register|login|refresh|logout)', 'identity'],
+  ['POST', '/auth/(register|login|refresh|logout|password)', 'identity'],
   ['GET', '/auth/(me|\\.well-known/jwks\\.json)', 'identity'],
   ['GET', '/(property|rooms|rooms/' + id + ')', 'inventory'],
   ['GET', '/availability-calendar', 'inventory'],

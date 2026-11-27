@@ -16,6 +16,9 @@ model User {
   passwordHash String   @map("password_hash")
   role         String
   createdAt    DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  sessionVersion Int    @default(0) @map("session_version")
+  accountState   String @default("ACTIVE") @map("account_state")
+  accountVersion Int    @default(0) @map("account_version")
 
   @@map("users")
 }
@@ -49,6 +52,8 @@ model IdentityAudit {
   action    String
   userId    String?  @map("user_id") @db.Uuid
   familyId  String?  @map("family_id") @db.Uuid
+  actorUserId String? @map("actor_user_id") @db.Uuid
+  reason      String?
   createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
 
   @@map("identity_audit")

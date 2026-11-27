@@ -5,6 +5,10 @@ import { sqlCode } from '../../platform/db';
 import { ApiError } from '../../platform/http';
 import { sessionSeconds, type User } from '../../domain/identity';
 import { IdentityDatabase } from '../database/identity-database';
+import type { Actor } from '../../platform/auth';
+
+type Session = { user: User; refresh: string; maxAge: number; sessionVersion: number };
+const canSignIn = (state: string) => state === 'ACTIVE' || state === 'LOCKING';
 
 const publicUser = { id: true, email: true, displayName: true, role: true } as const;
 const wrapHash = (password: string) =>
@@ -69,7 +73,7 @@ export class UsersRepository {
   async login(
     email: string,
     password: string,
-  ): Promise<{ user: User; refresh: string; maxAge: number }> {
+  ): Promise<Session> {
     const found = await this.database.client.user.findUnique({ where: { email } });
     const valid = await verify(found?.passwordHash ?? (await this.unknownPasswordHash), password);
     if (!found || !valid)
@@ -82,7 +86,14 @@ export class UsersRepository {
     });
     const refresh = makeToken(),
       familyId = randomUUID();
-    await this.database.client.$transaction(async (tx) => {
+    const sessionVersion = await this.database.client.$transaction(async (tx) => {
+      const [current] = await tx.$queryRawUnsafe<
+        { password_hash: string; account_state: string; session_version: number }[]
+      >('SELECT password_hash,account_state,session_version FROM users WHERE id=$1::uuid FOR UPDATE', user.id);
+      if (!current || current.password_hash !== found.passwordHash)
+        throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is invalid.');
+      if (!canSignIn(current.account_state))
+        throw new ApiError(403, 'ACCOUNT_LOCKED', 'The account is locked.');
       const [{ now }] = await tx.$queryRawUnsafe<{ now: Date }[]>(
         'SELECT clock_timestamp() AS now',
       );
@@ -95,13 +106,34 @@ export class UsersRepository {
       });
       await tx.refreshToken.create({ data: { tokenHash: tokenHash(refresh), familyId } });
       await tx.identityAudit.create({ data: { action: 'LOGIN', userId: user.id, familyId } });
+      return current.session_version;
     });
-    return { user, refresh, maxAge: sessionSeconds * 1000 };
+    return { user, refresh, maxAge: sessionSeconds * 1000, sessionVersion };
+  }
+  async changePassword(actor: Actor, currentPassword: string, newPassword: string) {
+    const user = await this.database.client.user.findUnique({ where: { id: actor.id } });
+    if (!user || !(await verify(user.passwordHash, currentPassword)))
+      throw new ApiError(422, 'CURRENT_PASSWORD_INVALID', 'The current password is incorrect.');
+    const passwordHash = await wrapHash(newPassword);
+    await this.database.client.$transaction(async (tx) => {
+      const update = await tx.user.updateMany({
+        where: { id: actor.id, sessionVersion: actor.sessionVersion, passwordHash: user.passwordHash,
+          accountState: { in: ['ACTIVE', 'LOCKING'] } },
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
+      if (!update.count) throw new ApiError(401, 'SESSION_REVOKED', 'The session is no longer valid.');
+      await tx.refreshFamily.updateMany({
+        where: { userId: actor.id, revokedAt: null }, data: { revokedAt: new Date() },
+      });
+      await tx.identityAudit.create({
+        data: { action: 'PASSWORD_CHANGED', userId: actor.id, actorUserId: actor.id },
+      });
+    });
   }
   async rotate(
     previous: string,
     revoke: boolean,
-  ): Promise<{ user: User; refresh: string; maxAge: number } | null> {
+  ): Promise<Session | null> {
     const previousHash = tokenHash(previous);
     return this.database.client.$transaction(
       async (tx) => {
@@ -134,16 +166,17 @@ export class UsersRepository {
         }
         const maxAge = family.expires_at.getTime() - now.getTime();
         if (maxAge <= 0) return null;
+        const { sessionVersion, accountState, ...user } = await tx.user.findUniqueOrThrow({
+          where: { id: family.user_id },
+          select: { ...publicUser, sessionVersion: true, accountState: true },
+        });
+        if (!canSignIn(accountState)) return null;
         const refresh = makeToken();
         await tx.refreshToken.update({ where: { tokenHash: previousHash }, data: { usedAt: now } });
         await tx.refreshToken.create({
           data: { tokenHash: tokenHash(refresh), familyId: family.id },
         });
-        const user = await tx.user.findUniqueOrThrow({
-          where: { id: family.user_id },
-          select: publicUser,
-        });
-        return { user: userView(user), refresh, maxAge };
+        return { user: userView(user), refresh, maxAge, sessionVersion };
       },
       { maxWait: 2000, timeout: 10000 },
     );

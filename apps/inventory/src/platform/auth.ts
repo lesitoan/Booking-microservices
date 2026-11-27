@@ -54,6 +54,21 @@ export async function actor(request: Request, required?: Role): Promise<Actor> {
   if (required && role !== required) {
     throw new ApiError(403, 'FORBIDDEN', 'The role cannot access this route.');
   }
+  let response: Response;
+  try {
+    response = await fetch(new URL('/api/v1/auth/me', serviceUrl('identity')), {
+      headers: { Authorization: 'Bearer ' + bearer(request) },
+      signal: AbortSignal.timeout(1800),
+      redirect: 'error',
+    });
+  } catch {
+    throw new ApiError(503, 'DEPENDENCY_UNAVAILABLE', 'Session verification is unavailable.');
+  }
+  await response.body?.cancel().catch(() => undefined);
+  if (response.status === 401 || response.status === 403)
+    throw new ApiError(401, 'SESSION_REVOKED', 'The session is no longer valid.');
+  if (!response.ok)
+    throw new ApiError(503, 'DEPENDENCY_UNAVAILABLE', 'Session verification is unavailable.');
   return { id: id.data, role };
 }
 
