@@ -159,6 +159,10 @@ export class BookingWorkflowService {
         percent: refundPercent,
         amount: cancellationRefundAmount(booking.snapshot.totalAmount, refundPercent),
       } : null,
+      checkInCode:
+        owner && preArrival && !pendingCancellation && at < booking.scheduled_check_out_at
+          ? booking.check_in_code
+          : null,
       adminActions: owner ? [] : [
         ...(preArrival && pendingCancellation ? ['DECIDE_CANCELLATION'] : []),
         ...(preArrival && !pendingCancellation ? ['CANCEL'] : []),

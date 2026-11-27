@@ -17,6 +17,7 @@ export function validStay(checkIn: string, checkOut: string, today: string): boo
 export type Quote = {
   quoteId: string;
   roomId: string;
+  roomCode?: string;
   checkIn: string;
   checkOut: string;
   guestCount: number;

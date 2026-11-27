@@ -64,6 +64,7 @@ export class QuotesService {
       const quote: Quote = {
         quoteId: randomUUID(),
         roomId,
+        roomCode: entry.code,
         checkIn,
         checkOut,
         guestCount,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { bookingSearch, cancellation, createBooking, requestConfirmedCancellation } from '../../contracts/booking';
@@ -64,6 +64,7 @@ export class BookingsController {
   }
 
   @Get(':id')
+  @Header('Cache-Control', 'no-store')
   @UserAccess()
   detail(@CurrentActor() user: Actor, @Param('id', new ContractPipe(uuid)) id: string) {
     return this.bookings.detail(id, user.role === 'ADMIN' ? undefined : user.id);

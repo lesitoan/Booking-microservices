@@ -1837,7 +1837,7 @@
     "/api/v1/admin/bookings/{id}/check-in": {
       "post": {
         "operationId": "postApiV1AdminBookingsIdCheckIn",
-        "summary": "Record actual guest arrival",
+        "summary": "Verify the guest check-in code and record arrival",
         "tags": [
           "Admin"
         ],
@@ -1878,13 +1878,19 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "default": {},
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
                 "additionalProperties": false
               }
             }
@@ -3684,6 +3690,17 @@
               }
             ]
           },
+          "checkInCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[2-9A-HJ-NP-Z]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "adminActions": {
             "type": "array",
             "items": {
@@ -3699,6 +3716,7 @@
         "required": [
           "cancellation",
           "customerRefund",
+          "checkInCode",
           "adminActions"
         ]
       },
@@ -3811,6 +3829,9 @@
               "roomId": {
                 "type": "string",
                 "format": "uuid"
+              },
+              "roomCode": {
+                "type": "string"
               },
               "checkIn": {
                 "type": "string",

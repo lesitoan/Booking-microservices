@@ -15,6 +15,7 @@ export type SagaState =
 export type QuoteSnapshot = {
   quoteId: string;
   roomId: string;
+  roomCode?: string;
   ownerId: string;
   checkIn: string;
   checkOut: string;

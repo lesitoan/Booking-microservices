@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import {
   adminCalendarStatusSearch,
   adminCancelConfirmed,
+  adminCheckIn,
   adminDecideCancellation,
   stayAdminSearch,
 } from '../../contracts/booking';
@@ -32,11 +33,11 @@ export class AdminStayController {
   @Post(':id/check-in')
   async checkIn(
     @Param('id', new ContractPipe(uuid)) id: string,
-    @Body(new ContractPipe(emptyBody)) _input: z.infer<typeof emptyBody>,
+    @Body(new ContractPipe(adminCheckIn)) input: z.infer<typeof adminCheckIn>,
     @Mutation() context: MutationContext,
     @Res() response: Response,
   ) {
-    sendIdempotent(response, await this.stays.record(id, 'CHECK_IN', context));
+    sendIdempotent(response, await this.stays.record(id, 'CHECK_IN', context, input));
   }
 
   @Post(':id/check-out')

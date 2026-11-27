@@ -11,6 +11,7 @@ const quoteReply = z.object({
   data: z.object({
     quoteId: uuid,
     roomId: uuid,
+    roomCode: z.string().min(1).optional(),
     ownerId: uuid,
     checkIn: stayDate,
     checkOut: stayDate,

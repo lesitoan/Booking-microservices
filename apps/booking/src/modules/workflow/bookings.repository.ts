@@ -33,6 +33,7 @@ export type Booking = {
   scheduled_check_out_at: Date;
   checked_in_at: Date | null;
   checked_out_at: Date | null;
+  check_in_code: string | null;
   version: number;
   created_at: Date;
   updated_at: Date;

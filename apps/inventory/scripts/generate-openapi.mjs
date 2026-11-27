@@ -35,7 +35,7 @@ const schemas = {
         imageUrls: array({ type: 'string', format: 'uri' }), active: bool, version: integer,
     }, ['id', 'code', 'description', 'capacity', 'basePrice', 'amenities', 'imageUrls']),
     Quote: object({
-        quoteId: id, roomId: id, ownerId: id, checkIn: date, checkOut: date, guestCount: integer, nights: integer,
+        quoteId: id, roomId: id, roomCode: text, ownerId: id, checkIn: date, checkOut: date, guestCount: integer, nights: integer,
         nightlyPrices: array(nightly), totalAmount: moneyString, currency: { const: 'VND' },
         expiresAt: dateTime, availabilityGuaranteed: { const: false },
     }, ['quoteId', 'roomId', 'checkIn', 'checkOut', 'guestCount', 'nights', 'nightlyPrices', 'totalAmount', 'currency', 'expiresAt', 'availabilityGuaranteed']),

@@ -78,6 +78,8 @@ test('Confirmed stay operations through Gateway and local payment adapter', { ti
     const { bookingId, statusUrl } = data(await request('POST', api + '/bookings', customer, { quoteId }), 202);
     const detail = async (token = customer) => data(await request('GET', statusUrl, token), 200);
     const hold = await until(detail, (booking) => booking.state === 'AWAITING_PAYMENT');
+    assert.equal(hold.snapshot.roomCode, room.code);
+    assert.equal(hold.stay.checkInCode, null);
     assert.equal(hold.scheduledCheckInAt, checkIn + 'T05:00:00.000Z');
     assert.equal(hold.scheduledCheckOutAt, checkOut + 'T03:00:00.000Z');
     if (paid) {
@@ -180,11 +182,22 @@ test('Confirmed stay operations through Gateway and local payment adapter', { ti
     assert.equal((await refundFailure.quote()).status, 201);
 
     const stay = await book(admin, customer);
+    const code = (await stay.detail()).stay.checkInCode;
+    assert.match(code, /^[2-9A-HJ-NP-Z]{7}$/);
+    assert.equal((await stay.detail(admin)).stay.checkInCode, null);
     assert.equal((await request('POST', stay.adminPath + '/check-out', admin)).status, 409);
-    assert.equal((await request('POST', stay.adminPath + '/check-in', admin)).status, 409);
+    assert.equal((await request('POST', stay.adminPath + '/check-in', admin, { code })).status, 409);
     await moveArrival(stay, -1);
-    data(await request('POST', stay.adminPath + '/check-in', admin), 200);
-    assert.ok((await stay.detail()).checkedInAt);
+    assert.equal((await request('POST', stay.adminPath + '/check-in', admin)).status, 422);
+    const wrongCode = code === 'AAAAAAA' ? 'BBBBBBB' : 'AAAAAAA';
+    const invalidCheckIn = await request('POST', stay.adminPath + '/check-in', admin, { code: wrongCode });
+    assert.equal(invalidCheckIn.status, 422);
+    assert.equal(invalidCheckIn.body.error.code, 'CHECK_IN_CODE_INVALID');
+    assert.equal((await stay.detail()).checkedInAt, null);
+    data(await request('POST', stay.adminPath + '/check-in', admin, { code }), 200);
+    const checkedIn = await stay.detail();
+    assert.ok(checkedIn.checkedInAt);
+    assert.equal(checkedIn.stay.checkInCode, null);
     assert.equal((await request('POST', stay.adminPath + '/cancel', admin, { refundPercent: 100, reason: 'Test' })).status, 409);
     const inHouse = data(await request('GET', api + '/admin/bookings?view=IN_HOUSE', admin), 200);
     assert.ok(inHouse.some((booking) => booking.bookingId === stay.id));
@@ -193,9 +206,10 @@ test('Confirmed stay operations through Gateway and local payment adapter', { ti
     assert.equal((await request('POST', stay.adminPath + '/check-out', admin)).status, 409);
 
     const race = await book(admin, customer);
+    const raceCode = (await race.detail()).stay.checkInCode;
     await moveArrival(race, -1);
     const outcomes = await Promise.all([
-      request('POST', race.adminPath + '/check-in', admin),
+      request('POST', race.adminPath + '/check-in', admin, { code: raceCode }),
       request('POST', race.adminPath + '/cancel', admin, { refundPercent: 0, reason: 'Race test' }),
     ]);
     assert.deepEqual(outcomes.map((value) => value.status).sort(), [200, 409]);

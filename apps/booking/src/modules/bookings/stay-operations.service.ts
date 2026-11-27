@@ -176,8 +176,13 @@ export class StayOperationsService {
     });
   }
 
-  record(id: string, operation: 'CHECK_IN' | 'CHECK_OUT', context: MutationContext) {
-    return this.mutate(id, operation, {}, context, async (db, booking) => {
+  record(
+    id: string,
+    operation: 'CHECK_IN' | 'CHECK_OUT',
+    context: MutationContext,
+    input?: { code: string },
+  ) {
+    return this.mutate(id, operation, input ?? {}, context, async (db, booking) => {
       if (booking.state !== 'CONFIRMED') throw invalid();
       const at = await dbNow(db);
       const checkIn = operation === 'CHECK_IN';
@@ -189,12 +194,14 @@ export class StayOperationsService {
         )
           throw invalid();
         if ((await latestCancellation(db, id))?.status === 'PENDING') throw pending();
+        if (!booking.check_in_code || booking.check_in_code !== input?.code)
+          throw new ApiError(422, 'CHECK_IN_CODE_INVALID', 'The check-in code is incorrect.');
       } else if (!booking.checked_in_at || booking.checked_out_at) {
         throw invalid();
       }
-      const column = checkIn ? 'checked_in_at' : 'checked_out_at';
+      const update = checkIn ? 'checked_in_at=$2,check_in_code=NULL' : 'checked_out_at=$2';
       await db.query(
-        'UPDATE bookings SET ' + column + '=$2,version=version+1,updated_at=$2 WHERE id=$1',
+        'UPDATE bookings SET ' + update + ',version=version+1,updated_at=$2 WHERE id=$1',
         [id, at],
       );
       const saga = await readSaga(db, id);

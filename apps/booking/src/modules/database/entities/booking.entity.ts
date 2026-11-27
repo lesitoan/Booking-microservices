@@ -48,6 +48,8 @@ export class BookingEntity {
   checked_in_at!: Date | null;
   @Column({ name: 'checked_out_at', type: 'timestamptz', nullable: true })
   checked_out_at!: Date | null;
+  @Column({ name: 'check_in_code', type: 'text', nullable: true })
+  check_in_code!: string | null;
   @Column({ name: 'version', type: 'integer', default: 1 })
   version!: number;
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'clock_timestamp()' })

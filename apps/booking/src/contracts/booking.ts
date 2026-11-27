@@ -47,6 +47,10 @@ export const adminRecover = z.strictObject({
 
 export const stayAdminViews = ['ARRIVING_TODAY', 'IN_HOUSE', 'DEPARTING_TODAY', 'CANCELLATION_REQUESTS'] as const;
 export const stayAdminSearch = z.strictObject({ view: z.enum(stayAdminViews), ...pagination });
+export const checkInCode = z.string().regex(/^[2-9A-HJ-NP-Z]{7}$/);
+export const adminCheckIn = z.strictObject({
+  code: z.string().trim().toUpperCase().pipe(checkInCode),
+});
 const adminCancellationReason = z.string().trim().min(1).max(255);
 export const requestConfirmedCancellation = z.strictObject({
   expectedRefundPercent: z.union([z.literal(80), z.literal(100)]),

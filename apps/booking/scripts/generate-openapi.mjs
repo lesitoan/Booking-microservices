@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
-import { adminCalendarStatusSearch, adminCancelConfirmed, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
+import { adminCalendarStatusSearch, adminCancelConfirmed, adminCheckIn, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, checkInCode, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const integer = { type: 'integer' };
@@ -44,6 +44,7 @@ const schemas = {
             decisionReason: nullable(text),
         })),
         customerRefund: nullable(object({ percent: { enum: [80, 100] }, amount: moneyString })),
+        checkInCode: nullable(versionedBody(checkInCode)),
         adminActions: array({ enum: ['DECIDE_CANCELLATION', 'CANCEL', 'CHECK_IN', 'CHECK_OUT'] }),
     }),
     Booking: object({
@@ -51,9 +52,10 @@ const schemas = {
         attemptId: nullable(id), confirmedAt: nullable(dateTime),
         scheduledCheckInAt: dateTime, scheduledCheckOutAt: dateTime,
         checkedInAt: nullable(dateTime), checkedOutAt: nullable(dateTime), snapshot: object({
-            quoteId: id, roomId: id, checkIn: date, checkOut: date, guestCount: integer, nights: integer,
+            quoteId: id, roomId: id, roomCode: text, checkIn: date, checkOut: date, guestCount: integer, nights: integer,
             nightlyPrices: array(nightly), totalAmount: moneyString, currency: { const: 'VND' },
-        }), financialSummary: financial, allowedActions: array(text), version: integer, createdAt: dateTime, updatedAt: dateTime,
+        }, ['quoteId', 'roomId', 'checkIn', 'checkOut', 'guestCount', 'nights', 'nightlyPrices', 'totalAmount', 'currency']),
+        financialSummary: financial, allowedActions: array(text), version: integer, createdAt: dateTime, updatedAt: dateTime,
     }),
     BookingDetail: { allOf: [ref('Booking'), object({ stay: ref('StayOperations') })] },
     BookingAccepted: object({ bookingId: id, statusUrl: text, state: states, attemptId: id }, ['bookingId', 'statusUrl', 'state']),
@@ -76,7 +78,7 @@ const routes = [
     { method: 'post', path: '/api/v1/bookings/{id}/cancellations', summary: 'Request cancellation of a confirmed booking', who: 'CUSTOMER', key: true, body: requestConfirmedCancellation, result: object({ bookingId: id, cancellationId: id }) },
     { method: 'get', path: '/api/v1/admin/bookings', summary: 'List arrivals, departures, current stays or cancellation requests', who: 'ADMIN', query: stayAdminSearch, paged: true, result: array(ref('Booking')) },
     { method: 'get', path: '/api/v1/admin/bookings/calendar-status', summary: 'Read front desk status for confirmed calendar bookings', who: 'ADMIN', query: adminCalendarStatusSearch, result: array(object({ bookingId: id, status: { type: 'string', enum: ['UPCOMING', 'DUE', 'IN_HOUSE', 'CHECKED_OUT'] } })) },
-    { method: 'post', path: '/api/v1/admin/bookings/{id}/check-in', summary: 'Record actual guest arrival', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
+    { method: 'post', path: '/api/v1/admin/bookings/{id}/check-in', summary: 'Verify the guest check-in code and record arrival', who: 'ADMIN', key: true, body: adminCheckIn, result: object({ bookingId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/check-out', summary: 'Record actual guest departure', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/cancel', summary: 'Cancel a confirmed reservation as an administrator', who: 'ADMIN', key: true, body: adminCancelConfirmed, result: object({ bookingId: id, cancellationId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/cancellations/{cancellationId}/decision', summary: 'Approve or reject a guest cancellation request', who: 'ADMIN', key: true, body: adminDecideCancellation, result: object({ bookingId: id, cancellationId: id }) },
