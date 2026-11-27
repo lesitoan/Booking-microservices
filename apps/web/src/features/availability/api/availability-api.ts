@@ -4,6 +4,7 @@ import type { Meta } from "@/features/catalog/api/catalog-api";
 export type AvailabilityCalendar =
   components["schemas"]["inventory_AvailabilityCalendar"];
 export type CalendarSearch = {
+  roomId?: string;
   fromDate: string;
   toDate: string;
   page: number;

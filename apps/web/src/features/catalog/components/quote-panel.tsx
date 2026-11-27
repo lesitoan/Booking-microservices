@@ -3,10 +3,11 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { useQuoteMutation, type Room } from "../api/catalog-api";
-import { StayDatesField } from "./stay-dates-field";
+import { RoomStayCalendar, useRoomStayCalendar } from "./room-stay-calendar";
 import {
   emptyStayDates,
   guestOptions,
+  roomFilterParams,
   stayDateError,
   type RoomFilters,
 } from "../lib/stay-search";
@@ -40,6 +41,7 @@ export function QuotePanel({
     checkIn: initialFilters.checkIn ?? emptyStayDates.checkIn,
     checkOut: initialFilters.checkOut ?? emptyStayDates.checkOut,
   });
+  const calendar = useRoomStayCalendar(room.id, dates);
   const [guests, setGuests] = useState(() =>
     initialFilters.guestCount && initialFilters.guestCount <= room.capacity
       ? initialFilters.guestCount
@@ -52,12 +54,29 @@ export function QuotePanel({
   const countdown = useCountdown(quote.data?.expiresAt);
   const value = quote.data;
   const busy = quote.isLoading || reserving;
+  const canQuote =
+    acceptingBookings && calendar.rangeAvailable && !calendar.error;
+  const returnParams = new URLSearchParams(params.toString());
+  returnParams.delete("checkIn");
+  returnParams.delete("checkOut");
+  for (const [key, value] of roomFilterParams(dates))
+    returnParams.set(key, value);
 
   async function requestQuote(guestCount: number) {
+    if (!canQuote) return;
     booking.reset();
     try {
       await getQuote({ ...dates, guestCount, roomId: room.id }).unwrap();
-    } catch {}
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === 409
+      ) {
+        calendar.refresh();
+      }
+    }
   }
 
   function openGuests(action: "quote" | "edit") {
@@ -67,7 +86,7 @@ export function QuotePanel({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !acceptingBookings) return;
+    if (busy || !canQuote) return;
     const error = stayDateError(dates);
     setDateError(error);
     if (error) return;
@@ -102,19 +121,31 @@ export function QuotePanel({
           Cơ sở đang tạm ngừng nhận đặt phòng mới.
         </p>
       )}
+      <RoomStayCalendar
+        calendar={calendar}
+        dates={dates}
+        disabled={busy}
+        onChange={(next) => {
+          setDates(next);
+          setDateError(undefined);
+          quote.reset();
+        }}
+      />
+      {dates.checkOut && !calendar.rangeAvailable && !calendar.error && (
+        <p role="status" className="text-sm text-warning">
+          {calendar.rangeLoading
+            ? "Đang kiểm tra các đêm đã chọn..."
+            : "Phòng không còn trống trong khoảng ngày đã chọn."}
+        </p>
+      )}
       {auth.user?.role === "CUSTOMER" ? (
         <>
           <form className="space-y-3" onSubmit={submit}>
-            <StayDatesField
-              value={dates}
-              onChange={(next) => {
-                setDates(next);
-                setDateError(undefined);
-                quote.reset();
-              }}
-              error={dateError}
-              disabled={busy}
-            />
+            {dateError && (
+              <p role="alert" className="text-sm text-danger">
+                {dateError}
+              </p>
+            )}
             {guests && (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <span>{guests} khách</span>
@@ -133,7 +164,7 @@ export function QuotePanel({
               type="submit"
               variant="primary"
               className="w-full"
-              disabled={!acceptingBookings || reserving}
+              disabled={!canQuote || reserving}
               loading={quote.isLoading}
             >
               Lấy báo giá
@@ -160,7 +191,9 @@ export function QuotePanel({
               <Button onClick={() => setGuestAction(null)}>Quay lại</Button>
               <Button
                 variant="primary"
-                disabled={!draftGuests}
+                disabled={
+                  !draftGuests || (guestAction === "quote" && !canQuote)
+                }
                 onClick={confirmGuests}
               >
                 {guestAction === "quote" ? "Lấy báo giá" : "Lưu số khách"}
@@ -229,7 +262,7 @@ export function QuotePanel({
             <Link
               href={
                 "/login?returnTo=" +
-                encodeURIComponent(path + "?" + params.toString())
+                encodeURIComponent(path + "?" + returnParams.toString())
               }
               className={buttonVariants({ variant: "primary" })}
             >

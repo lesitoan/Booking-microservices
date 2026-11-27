@@ -1,4 +1,6 @@
 import { z } from "zod";
+export const stayMaxNights = 30;
+export const stayAdvanceDays = 365;
 const date = z.iso.date("Chọn ngày hợp lệ.");
 const stayDatesSchema = z
   .object({
@@ -10,13 +12,16 @@ const stayDatesSchema = z
     path: ["checkOut"],
   })
   .refine(
-    (v) => (Date.parse(v.checkOut) - Date.parse(v.checkIn)) / 86400000 <= 30,
+    (v) =>
+      (Date.parse(v.checkOut) - Date.parse(v.checkIn)) / 86400000 <=
+      stayMaxNights,
     { message: "Mỗi kỳ lưu trú tối đa 30 đêm.", path: ["checkOut"] },
   )
   .refine(
     (v) =>
       v.checkIn >= todayInProperty() &&
-      (Date.parse(v.checkIn) - Date.parse(todayInProperty())) / 86400000 <= 365,
+      (Date.parse(v.checkIn) - Date.parse(todayInProperty())) / 86400000 <=
+        stayAdvanceDays,
     {
       message: "Chọn ngày nhận từ hôm nay đến 365 ngày tới.",
       path: ["checkIn"],

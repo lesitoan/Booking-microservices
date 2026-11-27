@@ -18,7 +18,7 @@ const messages: Record<string, string> = {
   INVALID_CREDENTIALS: "Email hoặc mật khẩu chưa chính xác.",
   EMAIL_ALREADY_EXISTS: "Email này đã được đăng ký.",
   ROOM_UNAVAILABLE:
-    "Phòng vừa được người khác giữ. Vui lòng chọn phòng hoặc ngày khác.",
+    "Phòng vừa hết trống trong khoảng ngày này. Vui lòng chọn ngày khác.",
   QUOTE_EXPIRED: "Báo giá đã hết hạn. Vui lòng lấy báo giá mới.",
   QUOTE_ALREADY_USED: "Báo giá đã được dùng. Hãy xem lại lịch sử đặt phòng.",
   INVALID_STATE:

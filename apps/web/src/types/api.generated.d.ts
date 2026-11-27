@@ -200,7 +200,7 @@ export interface paths {
         };
         /**
          * Read anonymous daily room availability
-         * @description Public projection of Inventory reservations: active rooms, unexpired holds and confirmed nights; excludes checkout. Does not expose booking/reservation IDs or customer information. Maximum 42 days and 20 rooms per page. Availability can change before a hold is accepted.
+         * @description Public projection of Inventory reservations: active rooms, unexpired holds and confirmed nights; excludes checkout. Optional roomId filters to a single active room before pagination. Does not expose booking/reservation IDs or customer information. Maximum 42 days and 20 rooms per page. Availability can change before a hold is accepted.
          */
         get: operations["getApiV1AvailabilityCalendar"];
         put?: never;
@@ -2511,6 +2511,7 @@ export interface operations {
                 toDate: string;
                 page?: number;
                 pageSize?: number;
+                roomId?: string;
             };
             header?: {
                 "X-Correlation-Id"?: string;

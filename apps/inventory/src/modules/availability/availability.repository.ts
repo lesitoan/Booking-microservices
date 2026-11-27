@@ -21,11 +21,12 @@ export class AvailabilityRepository {
         'accepting_bookings AS "acceptingBookings" FROM property_profile WHERE singleton', [timezone]);
       if (!snapshot) throw new ApiError(503, 'PROPERTY_UNAVAILABLE', 'Property configuration is unavailable.');
       const { rows: [page] } = await transaction.query<{ rooms: CalendarRoom[]; total: number }>(
-        'WITH eligible AS MATERIALIZED (SELECT id AS "roomId", code, capacity FROM rooms WHERE active) ' +
+        'WITH eligible AS MATERIALIZED (' +
+        'SELECT id AS "roomId", code, capacity FROM rooms WHERE active AND ($3::uuid IS NULL OR id = $3)) ' +
         'SELECT (SELECT count(*)::int FROM eligible) AS total, ' +
         "coalesce(jsonb_agg(to_jsonb(selected) ORDER BY selected.code, selected.\"roomId\"), '[]') AS rooms " +
         'FROM (SELECT * FROM eligible ORDER BY code, "roomId" LIMIT $1 OFFSET $2) selected',
-        [query.pageSize, (query.page - 1) * query.pageSize]);
+        [query.pageSize, (query.page - 1) * query.pageSize, query.roomId ?? null]);
       const { rows: reservations } = await transaction.query<CalendarReservationRow>(
         'SELECT r.room_id AS "roomId", i.booking_id AS "bookingId", r.check_in::text AS "checkIn", ' +
         'r.check_out::text AS "checkOut", r.state, r.expires_at AS "expiresAt" ' +
