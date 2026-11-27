@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { emptyBody } from '../dist/contracts/identity.js';
-import { accountGateChange, adminCalendarStatusSearch, adminCancelConfirmed, adminCheckIn, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, checkInCode, createBooking, requestConfirmedCancellation, stayAdminSearch } from '../dist/contracts/booking.js';
+import { accountGateChange, adminCalendarStatusSearch, adminCancelConfirmed, adminCheckIn, adminDecideCancellation, adminRecover, adminSagaSearch, bookingSearch, bookingStates, cancellation, checkInCode, createBooking, requestConfirmedCancellation, revenueSearch, stayAdminSearch } from '../dist/contracts/booking.js';
 const nil = { type: 'null' };
 const text = { type: 'string' };
 const integer = { type: 'integer' };
@@ -18,6 +18,8 @@ const object = (properties, required = Object.keys(properties)) => ({
 });
 const states = { type: 'string', enum: bookingStates };
 const nightly = object({ date, amount: moneyString });
+const revenueAmount = { type: 'string', pattern: '^[0-9]+$' };
+const revenueFields = { bookingCount: integer, cancelledCount: integer, grossAmount: revenueAmount, refundDueAmount: revenueAmount, refundedAmount: revenueAmount, netAmount: revenueAmount };
 const financial = object({
     allocationId: nullable(id),
     issues: array(object({ reviewId: id, reason: text })),
@@ -58,6 +60,10 @@ const schemas = {
         financialSummary: financial, allowedActions: array(text), version: integer, createdAt: dateTime, updatedAt: dateTime,
     }),
     BookingDetail: { allOf: [ref('Booking'), object({ stay: ref('StayOperations') })] },
+    Revenue: object({ fromDate: date, toDate: date, groupBy: { enum: ['day', 'week', 'month'] },
+        timezone: { const: 'Asia/Ho_Chi_Minh' }, currency: { const: 'VND' },
+        totals: object(revenueFields), periods: array(object({ periodStart: date, ...revenueFields })),
+    }),
     BookingAccepted: object({ bookingId: id, statusUrl: text, state: states, attemptId: id }, ['bookingId', 'statusUrl', 'state']),
     Saga: object({ sagaId: id, bookingId: id, state: text, deadline: nullable(dateTime), version: integer,
         reasonCode: nullable(text), updatedAt: dateTime, createdAt: dateTime,
@@ -80,6 +86,8 @@ const routes = [
     { method: 'post', path: '/api/v1/bookings/{id}/cancel', summary: 'Cancel a booking before payment', who: 'CUSTOMER', key: true, body: cancellation, code: 202, result: ref('BookingAccepted'), optionalBody: true },
     { method: 'post', path: '/api/v1/bookings/{id}/cancellations', summary: 'Request cancellation of a confirmed booking', who: 'CUSTOMER', key: true, body: requestConfirmedCancellation, result: object({ bookingId: id, cancellationId: id }) },
     { method: 'get', path: '/api/v1/admin/bookings', summary: 'List arrivals, departures, current stays or cancellation requests', who: 'ADMIN', query: stayAdminSearch, paged: true, result: array(ref('Booking')) },
+    { method: 'get', path: '/api/v1/admin/statistics/revenue', summary: 'Summarize revenue by original booking date', who: 'ADMIN', query: revenueSearch, result: ref('Revenue'),
+        description: 'Inclusive Vietnam date range of at most 366 days. Confirmed bookings contribute gross revenue. Completed cancellations deduct the refund due in the original booking period; actual successful refunds are reported separately.' },
     { method: 'get', path: '/api/v1/admin/bookings/calendar-status', summary: 'Read front desk status for confirmed calendar bookings', who: 'ADMIN', query: adminCalendarStatusSearch, result: array(object({ bookingId: id, status: { type: 'string', enum: ['UPCOMING', 'DUE', 'IN_HOUSE', 'CHECKED_OUT'] } })) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/check-in', summary: 'Verify the guest check-in code and record arrival', who: 'ADMIN', key: true, body: adminCheckIn, result: object({ bookingId: id }) },
     { method: 'post', path: '/api/v1/admin/bookings/{id}/check-out', summary: 'Record actual guest departure', who: 'ADMIN', key: true, body: emptyBody, optionalBody: true, result: object({ bookingId: id }) },

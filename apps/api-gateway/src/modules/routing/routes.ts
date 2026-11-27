@@ -22,6 +22,7 @@ const routes: [string, string, Service][] = [
   ['GET', '/bookings/' + id, 'booking'],
   ['POST', '/bookings/' + id + '/(pay|cancel|cancellations)', 'booking'],
   ['GET', '/admin/bookings(/calendar-status)?', 'booking'],
+  ['GET', '/admin/statistics/revenue', 'booking'],
   ['POST', '/admin/bookings/' + id + '/(check-in|check-out|cancel)', 'booking'],
   ['POST', '/admin/bookings/' + id + '/cancellations/' + id + '/decision', 'booking'],
   ['GET', '/admin/sagas(/' + id + ')?', 'booking'],

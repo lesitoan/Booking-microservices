@@ -1893,6 +1893,197 @@
         }
       }
     },
+    "/api/v1/admin/statistics/revenue": {
+      "get": {
+        "operationId": "getApiV1AdminStatisticsRevenue",
+        "summary": "Summarize revenue by original booking date",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "description": "Role ADMIN. Inclusive Vietnam date range of at most 366 days. Confirmed bookings contribute gross revenue. Completed cancellations deduct the refund due in the original booking period; actual successful refunds are reported separately.",
+        "parameters": [
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Correlation-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Revenue"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlationId": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlationId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated or rejected credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, scope or Origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation or required key error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/bookings/calendar-status": {
       "get": {
         "operationId": "getApiV1AdminBookingsCalendarStatus",
@@ -4294,6 +4485,119 @@
               "stay"
             ]
           }
+        ]
+      },
+      "Revenue": {
+        "type": "object",
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "groupBy": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "timezone": {
+            "const": "Asia/Ho_Chi_Minh"
+          },
+          "currency": {
+            "const": "VND"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "bookingCount": {
+                "type": "integer"
+              },
+              "cancelledCount": {
+                "type": "integer"
+              },
+              "grossAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "refundDueAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "refundedAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "netAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              }
+            },
+            "required": [
+              "bookingCount",
+              "cancelledCount",
+              "grossAmount",
+              "refundDueAmount",
+              "refundedAmount",
+              "netAmount"
+            ]
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "periodStart": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "bookingCount": {
+                  "type": "integer"
+                },
+                "cancelledCount": {
+                  "type": "integer"
+                },
+                "grossAmount": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "refundDueAmount": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "refundedAmount": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "netAmount": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              },
+              "required": [
+                "periodStart",
+                "bookingCount",
+                "cancelledCount",
+                "grossAmount",
+                "refundDueAmount",
+                "refundedAmount",
+                "netAmount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "fromDate",
+          "toDate",
+          "groupBy",
+          "timezone",
+          "currency",
+          "totals",
+          "periods"
         ]
       },
       "BookingAccepted": {

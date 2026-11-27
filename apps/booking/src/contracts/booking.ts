@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pagination, uuid } from './http';
+import { pagination, stayDate, uuid } from './http';
 
 export const bookingStates = [
   'PENDING_HOLD',
@@ -20,6 +20,14 @@ export const accountGateChange = z.strictObject({
   version: z.number().int().min(1).max(2147483647),
   blocked: z.boolean(),
 });
+export const revenueSearch = z.strictObject({
+  fromDate: stayDate,
+  toDate: stayDate,
+  groupBy: z.enum(['day', 'week', 'month']).default('day'),
+}).refine(({ fromDate, toDate }) => {
+  const days = (Date.parse(toDate) - Date.parse(fromDate)) / 86400000;
+  return days >= 0 && days < 366;
+}, { path: ['toDate'], message: 'Choose a range of at most 366 days.' });
 export const bookingSearch = z.strictObject({
   state: z.enum(bookingStates).optional(),
   ...pagination,

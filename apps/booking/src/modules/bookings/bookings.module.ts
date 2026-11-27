@@ -5,9 +5,11 @@ import { BookingsService } from './bookings.service';
 import { AdminStayController } from './admin-stay.controller';
 import { StayOperationsService } from './stay-operations.service';
 import { AccountGateController, IdentityGateGuard } from './account-gate.controller';
+import { AdminRevenueController } from './admin-revenue.controller';
+import { RevenueService } from './revenue.service';
 @Module({
   imports: [WorkflowModule],
-  controllers: [BookingsController, AdminStayController, AccountGateController],
-  providers: [BookingsService, StayOperationsService, IdentityGateGuard],
+  controllers: [BookingsController, AdminStayController, AccountGateController, AdminRevenueController],
+  providers: [BookingsService, StayOperationsService, IdentityGateGuard, RevenueService],
 })
 export class BookingsModule {}
