@@ -15,14 +15,10 @@
 Cần Node.js 24+, Docker Engine/Desktop và Compose v2 đang chạy. Từ root:
 
 ```sh
-node infra/docker/prepare-env.mjs test
+npm run local:up
 ```
 
-Thêm origin `http://localhost:3001,http://127.0.0.1:3001` vào `CORS_ORIGINS` của **cả** `config/test/.env.identity` và `config/test/.env.api-gateway`, giữ origin Gateway 18080. Sau đó:
-
-```sh
-docker compose --env-file config/test/.env up -d --build --wait
-```
+Web và các bài integration, concurrency, QAS-1, QAS-3 dùng chung backend này. Chạy hai kịch bản k6 lần lượt bằng `.\tests\performance\run.ps1` trong PowerShell.
 
 Gateway ở `http://localhost:18080`, API `/api/v1`, readiness `/health/ready`. Mở terminal khác để cài/chạy web theo [SETUP](docs/SETUP.md#4-cài-và-chạy-web). Không cần install ở root cho luồng Docker này.
 

@@ -1,0 +1,12 @@
+{
+  "id": "QAS-1",
+  "customers": 100,
+  "rounds": 20,
+  "firstCheckInOffsetDays": 90,
+  "quoteBatchSize": 10,
+  "pollBatchSize": 20,
+  "maxWaitForHoldMs": 15000,
+  "pollIntervalMs": 450,
+  "expectedHoldsPerRound": 1,
+  "expectedOverlapPairs": 0
+}

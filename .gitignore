@@ -26,6 +26,7 @@ infra/volumes/
 # Máy cá nhân
 .DS_Store
 Thumbs.db
+.vscode/
 
 
 # Generated service-local Prisma clients

@@ -118,7 +118,7 @@ test('test profile has complete service envs and repeated preparation preserves 
   const gateway = join(directory, 'config/test/.env.api-gateway');
   const inventory = join(directory, 'config/test/.env.inventory');
   assert.equal(readOptionalEnv(inventory).IDENTITY_URL, 'http://edge:8081');
-  assert.equal(readOptionalEnv(gateway).CORS_ORIGINS, 'http://localhost:5173,http://localhost:18080');
+  assert.equal(readOptionalEnv(gateway).CORS_ORIGINS, 'http://localhost:5173,http://localhost:18080,http://localhost:3001,http://127.0.0.1:3001');
   const files = ['.env', '.env.postgres', '.env.rabbitmq', ...services.map(name => '.env.' + name)];
   const before = files.map(file => readOptionalEnv(join(directory, 'config/test', file)));
   generate(directory, 'test');

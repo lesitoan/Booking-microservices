@@ -1,0 +1,16 @@
+{
+  "id": "QAS-3",
+  "rooms": 500,
+  "reservationsPerRoom": 10,
+  "warmupSeconds": 8,
+  "calendarRate": 20,
+  "calendarSeconds": 300,
+  "calendarNights": 21,
+  "calendarPageSize": 20,
+  "bookingCustomers": 10,
+  "bookingStartDelaySeconds": 5,
+  "calendarP95Ms": 500,
+  "calendarErrorRate": 0.01,
+  "mutationP95Ms": 1000,
+  "sagaP95Ms": 5000
+}

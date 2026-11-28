@@ -9,9 +9,7 @@ Mỗi thư mục trong `apps/identity`, `apps/inventory`, `apps/booking`, `apps/
 Từ root, cần Node.js 24+ và Docker Compose v2:
 
 ```sh
-node infra/docker/prepare-env.mjs test
-# Thêm CORS web vào env Identity/Gateway theo SETUP trước khi up.
-docker compose --env-file config/test/.env up -d --build --wait
+npm run local:up
 ```
 
 API ở `http://localhost:18080/api/v1`, readiness ở `http://localhost:18080/health/ready`. Profile test dùng PostgreSQL/RabbitMQ local và payment adapter giả lập. Named volumes giữ dữ liệu qua `docker compose down`; không dùng `down -v` nếu muốn giữ dữ liệu.
@@ -147,14 +145,10 @@ Profile dev mặc định dùng `PAYMENT_ADAPTER=disabled`. Để thử SePay, �
 ## Đo hiệu năng và quan sát
 
 ```sh
-node infra/docker/prepare-env.mjs benchmark
-docker compose --env-file config/benchmark/.env build gateway
-docker compose --env-file config/benchmark/.env up -d --wait
-node --env-file=config/benchmark/.env --env-file=config/benchmark/.env.api-gateway tests/load/availability.cjs
-docker compose --env-file config/benchmark/.env down
+npm run test:availability
 ```
 
-Benchmark availability dùng volume và Gateway riêng ở cổng 18081, giữ rate limit mặc định 1.800 request đọc/phút/IP. Để chạy phép đo xác nhận và mutation trên stack test, đặt `RUN_PAYMENT_BENCHMARK=1` rồi chạy `npm run test:integration`. Số đo thô lưu trong `test-results/`.
+Availability và hai kịch bản k6 dùng chung backend local ở 18080. Trong PowerShell chạy `.\tests\performance\run.ps1` để đo QAS-1 rồi QAS-3. Xem [kịch bản QAS-3](../tests/performance/qas3/README.md). Kết quả nằm trong `test-results/`.
 
 Log JSON HTTP có `correlationId`, status và `durationMs`. Booking ghi riêng thời gian đọc quote từ Inventory. Inventory, Booking và Payment ghi các số đếm outbox và nghiệp vụ theo chu kỳ 30 giây. Dùng timeline Saga để theo message ID và dùng `rabbitmqctl list_queues -p booking name messages` bên trong broker để kiểm tra độ sâu retry/DLQ.
 

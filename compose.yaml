@@ -23,6 +23,7 @@ x-ca: &ca
 services:
   postgres:
     image: postgres:17-bookworm
+    command: ["postgres", "-c", "track_commit_timestamp=on"]
     profiles: [local]
     env_file:
       - path: ${SERVICE_ENV_DIR:-./config/test}/.env.postgres
@@ -93,6 +94,8 @@ services:
       NODE_EXTRA_CA_CERTS: ${REMOTE_CA_FILE:+/etc/booking/remote-ca.pem}
     env_file: ${INVENTORY_ENV_FILE:-./apps/inventory/.env.dev}
   inventory:
+    deploy:
+      replicas: ${INVENTORY_REPLICAS:-1}
     <<: [*runtime, *ca]
     image: booking-inventory:${INVENTORY_IMAGE_TAG:-local}
     build: { context: ./apps/inventory }

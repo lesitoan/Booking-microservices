@@ -34,14 +34,14 @@ Trước khi khởi động, mở **cả** `config/test/.env.identity` và `conf
 CORS_ORIGINS=http://localhost:18080,http://localhost:3001,http://127.0.0.1:3001
 ```
 
-Generator hiện mặc định origin 5173 và cổng Gateway; nó chưa tự thêm 3001. Refresh/logout vẫn cần Origin hợp lệ dù FE proxy cùng origin. Giữ nguyên những origin khác nếu môi trường của bạn cần chúng. Lần chạy generator sau giữ cấu hình đã đặt trong từng service.
+Generator thêm sẵn hai origin của web local trên cổng 3001 và giữ các origin đã cấu hình. Refresh/logout vẫn cần Origin hợp lệ dù FE proxy cùng origin. Giữ nguyên những origin khác nếu môi trường của bạn cần chúng. Lần chạy generator sau giữ cấu hình đã đặt trong từng service.
 
 Không cần CA riêng cho PostgreSQL/RabbitMQ của profile local. `NODE_EXTRA_CA_CERTS` để trống. Chỉ điền CA khi kết nối hạ tầng TLS dùng chứng chỉ cần trust bổ sung.
 
 ## 3. Build và chạy backend
 
 ```sh
-docker compose --env-file config/test/.env up -d --build --wait
+npm run local:up
 docker compose --env-file config/test/.env ps -a
 ```
 

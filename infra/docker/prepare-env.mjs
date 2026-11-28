@@ -73,6 +73,7 @@ Object.assign(topology, {
   COMPOSE_PROJECT_NAME: common.COMPOSE_PROJECT_NAME ?? 'booking-' + (dev ? 'remote' : mode),
   GATEWAY_PORT: gatewayPort,
 });
+if (mode === 'test') topology.INVENTORY_REPLICAS = '2';
 if (!dev) {
   topology.SERVICE_ENV_DIR = './' + directory;
   topology.RABBITMQ_HOSTNAME = common.RABBITMQ_HOSTNAME ?? process.env.RABBITMQ_HOSTNAME ?? 'rabbitmq';
@@ -96,6 +97,10 @@ for (const name of services) {
   runtime.PORT = priorApplications[name].PORT ?? (dev ? template.PORT : '3000');
   runtime.HTTP_BIND_HOST = priorApplications[name].HTTP_BIND_HOST ?? (dev ? '127.0.0.1' : '0.0.0.0');
   if ('CORS_ORIGINS' in template) runtime.CORS_ORIGINS = priorApplications[name].CORS_ORIGINS ?? common.CORS_ORIGINS ?? 'http://localhost:5173,http://localhost:' + gatewayPort;
+  if (mode === 'test' && 'CORS_ORIGINS' in template) {
+    const origins = runtime.CORS_ORIGINS.split(',').map(value => value.trim()).filter(Boolean);
+    runtime.CORS_ORIGINS = [...new Set([...origins, 'http://localhost:3001', 'http://127.0.0.1:3001'])].join(',');
+  }
   if (name === 'api-gateway') {
     runtime.PORT = priorApplications[name].PORT ?? (dev ? gatewayPort : '3000');
     runtime.GATEWAY_STANDARD_RATE = priorApplications[name].GATEWAY_STANDARD_RATE ?? common.GATEWAY_STANDARD_RATE ?? String(mode === 'benchmark');

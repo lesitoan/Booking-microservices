@@ -43,8 +43,7 @@ async function waitForInventoryRouting() {
   throw Error('Inventory routing did not converge within 20 seconds');
 }
 
-async function main() {
-  assert.equal(process.env.APP_PROFILE, 'test', 'Scaling test requires isolated test infrastructure');
+async function exerciseReplicas() {
   compose('up', '-d', '--wait', '--scale', 'identity=2', '--scale', 'inventory=2', '--scale', 'booking=2', '--scale', 'payment=2', '--scale', 'gateway=2');
   await ready();
   const deadline = Date.now() + 30000;
@@ -92,6 +91,21 @@ async function main() {
   }
   await ready();
   console.log('Restored two Inventory replicas; all applications are ready.');
+}
+
+async function main() {
+  assert.equal(process.env.APP_PROFILE, 'test', 'Scaling test requires isolated test infrastructure');
+  assert.equal(process.env.COMPOSE_PROJECT_NAME, 'booking-test');
+  const services = ['identity', 'inventory', 'booking', 'payment', 'gateway'];
+  const baseline = services.map(service => {
+    const ids = compose('ps', '-q', service).trim().split(/\s+/).filter(Boolean);
+    assert.ok(ids.length, 'Start the shared backend before scaling ' + service);
+    return service + '=' + ids.length;
+  });
+  try { await exerciseReplicas(); } finally {
+    compose('up', '-d', '--no-build', '--no-deps', '--wait', ...baseline.flatMap(scale => ['--scale', scale]), ...services);
+    await ready();
+  }
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

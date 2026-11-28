@@ -1,12 +1,10 @@
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { cpus, totalmem, platform, release } = require('node:os');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: wait } = require('node:timers/promises');
 
-const origin = 'http://localhost:18081';
-const env = 'config/benchmark/.env';
+const { origin, compose, checkLocalStack } = require('../support/local-stack.cjs');
 const concurrent = new Set();
 const samples = [];
 const rate = 20;
@@ -44,16 +42,27 @@ FROM (
  } finally { await pool.end(); }
 })().catch(error=>{ console.error(error.code); process.exitCode=1; });
 `;
-  return JSON.parse(execFileSync('docker',['compose','--env-file',env,'exec','-T','inventory','node','-e',code,sql],{ encoding:'utf8' }));
+  return JSON.parse(compose(['exec','-T','inventory','node','-e',code,sql]));
 }
 
 function scenario() {
-  const timezoneShift = 7 * 3600000;
-  const day = offset => new Date(Date.now() + timezoneShift + offset * 86400000).toISOString().slice(0,10);
-  return origin + '/api/v1/rooms?checkIn=' + day(200) + '&checkOut=' + day(201) + '&guestCount=2&pageSize=20';
+  const snapshot = [
+    "const pool = new (require('pg').Pool)({connectionString:process.env.INVENTORY_DATABASE_URL});",
+    "const sql = `WITH dates AS (SELECT min(r.check_in)::date AS day FROM reservations r JOIN rooms t ON t.id=r.room_id WHERE t.code LIKE 'LOAD-%'),",
+    "available AS (SELECT t.code FROM rooms t, dates d WHERE t.active AND t.capacity>=2 AND (SELECT accepting_bookings FROM property_profile WHERE singleton)",
+    "AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.room_id=t.id AND (r.state='CONFIRMED' OR (r.state='HELD' AND r.expires_at>clock_timestamp()))",
+    "AND r.stay && daterange(d.day,d.day+1,'[)')) ORDER BY t.code,t.id)",
+    "SELECT day::text AS start,(day+1)::text AS end,(SELECT count(*)::int FROM available) AS total,",
+    "ARRAY(SELECT code FROM available ORDER BY code LIMIT 20) AS codes FROM dates`;",
+    "pool.query(sql).then(r=>console.log(JSON.stringify(r.rows[0]))).catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>pool.end());",
+  ].join('\n');
+  const expected = JSON.parse(compose(['exec','-T','inventory','node','-e',snapshot]));
+  assert.ok(expected.codes.length === 20, 'Expected a full page of available rooms');
+  const url = origin + '/api/v1/rooms?checkIn=' + expected.start + '&checkOut=' + expected.end + '&guestCount=2&pageSize=20';
+  return {url, expected};
 }
 
-async function request(url, save) {
+async function request({url, expected}, save) {
   const started = performance.now();
   let status = 0;
   let correct = false;
@@ -62,8 +71,8 @@ async function request(url, save) {
     status = response.status;
     if (status === 200) {
       const body = await response.json();
-      correct = body.meta.total === 252 && body.data.rooms.length === 20 &&
-        body.data.rooms.every(room => !room.code.startsWith('LOAD-') || Number(room.code.slice(5)) % 2 === 1);
+      correct = body.meta.total === expected.total && body.data.rooms.length === expected.codes.length &&
+        body.data.rooms.every((room,index) => room.code === expected.codes[index]);
     } else {
       await response.body.cancel();
     }
@@ -72,22 +81,21 @@ async function request(url, save) {
 }
 
 async function run() {
-  assert.equal(process.env.COMPOSE_PROJECT_NAME,'booking-benchmark');
-  assert.equal(process.env.GATEWAY_STANDARD_RATE, 'true');
+  const gatewayRate = checkLocalStack();
   const dataset = seed();
   assert.deepEqual(dataset,{ rooms:500,reservations:5000 });
-  const url = scenario();
+  const testCase = scenario();
   const warmUp = performance.now();
   for (let i=0;i<160;i++) {
     await wait(Math.max(0,warmUp+i*50-performance.now()));
-    const task = request(url,false).finally(()=>concurrent.delete(task));
+    const task = request(testCase,false).finally(()=>concurrent.delete(task));
     concurrent.add(task);
   }
   await Promise.allSettled(concurrent);
   const started = performance.now();
   for (let i=0;i<seconds*rate;i++) {
     await wait(Math.max(0,started+i*1000/rate-performance.now()));
-    const active = request(url,true).finally(()=>concurrent.delete(active));
+    const active = request(testCase,true).finally(()=>concurrent.delete(active));
     concurrent.add(active);
     if (i !== 0 && i % 1200 === 0) console.log('Availability samples scheduled: ' + i);
   }
@@ -96,7 +104,7 @@ async function run() {
   const valid = samples.filter(sample=>sample.status===200).map(sample=>sample.latencyMs).sort((a,b)=>a-b);
   const percentile = q => valid[Math.ceil(valid.length*q)-1];
   const stats = {
-    dataset, requests:samples.length, seconds:Number(elapsed.toFixed(3)), targetRps:rate,
+    origin, gatewayRate, dataset, requests:samples.length, seconds:Number(elapsed.toFixed(3)), targetRps:rate,
     throughput:Number((samples.length/elapsed).toFixed(3)),
     p50:percentile(.50),p95:percentile(.95),p99:percentile(.99),
     technicalErrors:samples.filter(sample=>sample.status!==200).length,
