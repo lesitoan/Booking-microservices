@@ -38,6 +38,28 @@ test('each service owns a complete OpenAPI and Gateway exposes only allowlisted 
   assert.equal(fs.existsSync('contracts'), false, 'No shared contracts source at root');
   const gateway = read('apps/api-gateway/docs/openapi.json');
   assert.equal(verifyReferences(gateway), 59);
+  assert.deepEqual(
+    read('apps/web/contracts/gateway.openapi.json'),
+    gateway,
+    'Frontend gateway.openapi.json snapshot must stay synchronized with apps/api-gateway/docs/openapi.json',
+  );
+  assert.ok(
+    fs.existsSync('apps/web/src/types/api.generated.d.ts'),
+    'Frontend generated OpenAPI types must exist',
+  );
+  const generatedTypes = fs.readFileSync('apps/web/src/types/api.generated.d.ts', 'utf8');
+  for (const endpoint of Object.keys(gateway.paths)) {
+    assert.ok(
+      endpoint.startsWith('/api/v1/') ||
+        endpoint === '/webhooks/sepay' ||
+        endpoint.startsWith('/health/'),
+      'Public Gateway contract must enforce explicit v1 versioning: ' + endpoint,
+    );
+    assert.ok(
+      generatedTypes.includes('"' + endpoint + '"') || generatedTypes.includes("'" + endpoint + "'"),
+      'Generated frontend types are out of sync with Gateway endpoint: ' + endpoint,
+    );
+  }
   const union = new Set();
   for (const service of services) {
     const own = read('apps/' + service + '/docs/openapi.json');

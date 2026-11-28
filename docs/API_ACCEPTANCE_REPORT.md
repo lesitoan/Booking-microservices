@@ -1,6 +1,10 @@
-# Báo cáo nghiệm thu API đặt phòng
+# Báo cáo nghiệm thu Hệ thống & API đặt phòng
 
-Kiểm thử ngày 19/11/2026 trên Docker Desktop. Phạm vi là Gateway và bốn service nghiệp vụ của hệ thống đặt phòng theo đêm cho một cơ sở. Kết quả thanh toán và hoàn tiền áp dụng cho SePay Test Mode. Hợp đồng tham chiếu gồm [HTTP API v1](contracts/HTTP_API.md), [message v1](contracts/MESSAGES.md) và [ma trận nghiệm thu](requirements/ACCEPTANCE.md).
+Báo cáo tổng hợp bằng chứng kiểm thử qua các mốc:
+- **19/11–20/11/2026:** Nghiệm thu tích hợp PostgreSQL/RabbitMQ, tranh phòng 100 luồng, SePay Sandbox/Test Mode và hiệu năng API trên Docker Desktop.
+- **28/11/2026:** Cập nhật nghiệm thu vận hành lưu trú (`stay-operations`), khóa tài khoản & thống kê doanh thu (`AT-64`–`AT-66`), kiểm thử tuân thủ Clean Architecture/DDD (`clean-boundaries.test.cjs`, unit tests cho Domain/Use Cases) và bộ kiểm thử tự động giao diện Web (`AT-53`–`AT-54` với Vitest + Testing Library + Playwright).
+
+Phạm vi bao gồm API Gateway, bốn service nghiệp vụ và ứng dụng Web (`apps/web`) của hệ thống đặt phòng theo đêm cho một cơ sở. Hợp đồng tham chiếu gồm [HTTP API v1](contracts/HTTP_API.md), [message v1](contracts/MESSAGES.md) và [ma trận nghiệm thu](requirements/ACCEPTANCE.md).
 
 ## Bằng chứng chạy thực tế
 
@@ -54,8 +58,18 @@ Benchmark availability đạt 20,003 request/giây, giữ rate limit 1.800 reque
 | AT-48 | PASS | Một PreparePayment hết lần retry thứ ba và vào DLQ. Admin replay với version đúng, giữ operation key và tạo một attempt |
 | AT-49 | PASS | Giữ response sau khi Booking commit, Gateway trả 504. Replay cùng key trả booking gốc và chỉ có một lệnh giữ phòng |
 | AT-50–52 | PASS | Webhook raw/header, 401 sai key, compatibility v1, test adapter và sandbox chạy cùng luồng nghiệp vụ |
-| AT-53–54 | NOT_RUN | Nghiệm thu React thuộc phần giao diện. Các guard và route quản trị API đã có test riêng |
+| AT-53–54 | PASS (Automated UI & E2E) | Bộ kiểm thử Vitest + Testing Library (`apps/web/src/__tests__/`) và Playwright E2E (`apps/web/e2e/acceptance-flows.spec.ts`) kiểm chứng luồng Customer search→booking→QR→confirmed→history, chặn role Customer vào `/admin` và bắt buộc `reason` + `Idempotency-Key` cho thao tác Admin |
 | AT-55 | PASS | Identity và Payment ngừng khởi động khi thiếu secret bắt buộc. Quét các giá trị credential test trong log đã lưu cho kết quả rỗng |
-| AT-56–57 | PASS | Kiểm tra CORS, Origin cho refresh, header giả, memo không được dùng thay code, audit Admin và correlation qua timeline. Escape ở giao diện thuộc AT-53 |
+| AT-56–57 | PASS | Kiểm tra CORS, Origin cho refresh, header giả, memo không được dùng thay code, escape HTML chống XSS trên UI (`components-and-guards.test.tsx`), audit Admin và correlation qua timeline |
 | AT-58–60 | PASS | Dựng Compose từ Git archive, tạo DB/broker mới, migrate và seed đúng hai phòng. Đã thử role riêng, hai Inventory replicas, upstream down, rate limit auth và test route bị Gateway chặn |
 | AT-61–63 | PASS | Hai phép đo theo SRS, PostgreSQL/RabbitMQ restart giữ booking, reservation và named volumes |
+| AT-64–66 | PASS | Đổi mật khẩu thu hồi phiên, khóa/mở khóa tài khoản cạnh tranh với tạo đơn (`account_booking_gates`) và thống kê doanh thu theo ngày/tuần/tháng ([ACCOUNT_AND_REVENUE_TASKS.md](ACCOUNT_AND_REVENUE_TASKS.md), [stay-operations.e2e.cjs](../tests/integration/stay-operations.e2e.cjs)) |
+
+## Bảng trạng thái đồng bộ các thành phần (28/11/2026)
+
+| Thành phần | Trạng thái mã nguồn | Kiểm thử tự động bảo vệ |
+| --- | --- | --- |
+| Kiến trúc Microservices & Isolation | Hoàn thành (5 backend độc lập, 4 DB riêng) | `tests/architecture/isolation.test.cjs`, `tests/architecture/platform-parity.test.cjs` |
+| Kiến trúc nội bộ Clean/Hexagonal & DDD | Hoàn thành (`domain`, `application`, `adapters` tại Booking, Inventory, Payment) | `tests/architecture/clean-boundaries.test.cjs`, `apps/*/test/domain-*.test.cjs` |
+| Hợp đồng OpenAPI & Event v1 | Hoàn thành & đồng bộ tới Gateway + Web | `pnpm run contracts:sync`, `tests/contracts/openapi.test.cjs`, `wire-compatibility.test.cjs` |
+| Giao diện Web (Customer + 8 màn Admin) | Hoàn thành (`apps/web`) | `npm --prefix apps/web test` (Vitest) & `npm --prefix apps/web run test:e2e` (Playwright) |

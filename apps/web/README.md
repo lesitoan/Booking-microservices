@@ -46,11 +46,13 @@ Access token ở memory, refresh cookie HttpOnly. Store riêng theo Provider; re
 npm run api:generate
 npm run lint
 npm run typecheck
+npm test
 npm run build
+npm run test:e2e
 npm start
 ```
 
-Để cập nhật schema, sao chép bản OpenAPI Gateway đã duyệt vào contracts/gateway.openapi.json rồi sinh lại kiểu. Chưa thêm bộ kiểm thử FE theo yêu cầu. Lint, TypeScript, build và kiểm tra UI bằng trình duyệt vẫn được thực hiện.
+Để cập nhật schema đồng bộ từ các service backend qua Gateway tới Web, chạy `pnpm run contracts:sync` tại thư mục gốc (hoặc sao chép bản OpenAPI Gateway đã duyệt vào `contracts/gateway.openapi.json` rồi chạy `npm run api:generate`). Bộ kiểm thử tự động gồm Unit & Component tests với Vitest + Testing Library (`npm test`) và E2E tests với Playwright (`npm run test:e2e`) bảo vệ các luồng nghiệm thu `AT-53`, `AT-54` và `AT-56`.
 
 Trang chủ **Làng Lá HomeStay** dùng màu `rgb(0, 59, 149)`, hero, thư viện ảnh và lịch phòng tuần/tháng từ Inventory qua Gateway. Chỉnh tên/8 URL ảnh tại `src/lib/constants/homestay.ts`, màu tại `src/styles/tokens.css`. Xem [quy ước thiết kế](DESIGN.md).
 

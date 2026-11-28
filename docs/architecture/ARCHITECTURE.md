@@ -1,6 +1,6 @@
 # Kiến trúc và cấu trúc dự án
 
-**Đặc tả thiết kế 0.4.** Cấu trúc backend và cách chạy hiện hành được đối chiếu trong [hướng dẫn phát triển](../DEVELOPMENT.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md). Các bảng dữ liệu dưới đây là mô hình logic, không thay thế migration thuộc từng service. [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Các phần service/ORM/deployment đã được triển khai; giao diện Admin vẫn là phạm vi mục tiêu, chưa có mã UI. Xem tiến độ FE và báo cáo theo ngày để phân biệt thiết kế với bằng chứng kiểm chứng.
+**Đặc tả thiết kế 0.5 (đồng bộ mã nguồn ngày 28/11/2026).** Cấu trúc backend, frontend và cách chạy hiện hành được đối chiếu trong [hướng dẫn phát triển](../DEVELOPMENT.md), [C4 Level 3 Component View](C4_COMPONENTS.md) và [báo cáo tách service](../SERVICE_ISOLATION_REPORT.md). Các bảng dữ liệu dưới đây là mô hình logic, không thay thế migration thuộc từng service. [SRS](../requirements/SRS.md) quy định nghiệp vụ; tài liệu này mô tả service ownership, hướng phụ thuộc Clean/Hexagonal, transaction và cách phối hợp để đáp ứng các yêu cầu đó. Cả 5 backend service, ORM/migration/deployment và toàn bộ giao diện Customer cùng 8 phân khu Admin trong `apps/web` đều đã được triển khai và có kiểm thử tự động bảo vệ.
 
 ## 1. Kiến trúc tổng thể và quyết định chính
 
@@ -89,18 +89,21 @@ apps/<service>/
   tsconfig.json
   src/
     main.ts + app.module.ts
-    modules/<feature>/{*.module,*.controller,*.service,*.repository}.ts
-    domain/
-    platform/
-    contracts/
+    domain/                  # Aggregates, Value Objects, Domain Policies, DomainError (thuần túy)
+    application/             # Use Cases, Saga Coordinator/Recovery, Outbound Ports (booking/inventory/payment)
+    adapters/outbound/       # Persistence (TypeORM/Prisma/SQL), HTTP Participant, Outbox, Payment Strategies
+    modules/<feature>/       # Inbound NestJS Controllers, DI Module wiring, Read Queries
+    platform/                # NestJS HTTP filter/pipe/guard, DB pool, Transactional Outbox/Inbox runtime
+    contracts/               # Wire schemas (HTTP Zod & Event v1) riêng của service
   database/migrations/       # Bốn service nghiệp vụ
   prisma/                    # Identity và Payment
-  test/
-apps/*/docs/openapi.json   # Spec từng service
+  test/                      # Unit tests (Domain/UseCase) và Architecture Boundary tests
+apps/*/docs/openapi.json     # Spec từng service
 apps/api-gateway/docs/upstreams/ # Snapshot JSON từ backend
-compose.yaml                # Ghép image, DB/broker và Nginx discovery
+apps/web/                    # Next.js App Router (Customer + Admin UI), contracts/gateway.openapi.json, Vitest & Playwright
+compose.yaml                 # Ghép image, DB/broker và Nginx discovery
 infra/{docker,postgres,rabbitmq,nginx}/
-tests/{contracts,integration,architecture,scaling,concurrency}/
+tests/{contracts,integration,architecture,scaling,concurrency,load,performance}/
 ```
 
 Mỗi backend có feature module, dependency/lockfile, Dockerfile và build riêng; bốn service nghiệp vụ sở hữu migration riêng. Controller nhận HTTP qua decorator; application service điều phối use case; core giữ mô hình nghiệp vụ; data chứa truy vấn và adapter. NestJS dependency injection nối providers trong feature module của từng service. Dependency, lockfile, build context và migration runner đều nằm trong service. Runtime không import source bên ngoài thư mục của mình. Worker khởi động bằng `OnApplicationBootstrap`, dừng bằng `BeforeApplicationShutdown`; pool PostgreSQL đóng trong `OnApplicationShutdown`.
@@ -115,7 +118,7 @@ Identity và Payment dùng Prisma với schema/client riêng; Inventory và Book
 4. Core/ports khai báo repository, clock, event publication, participant read client và PaymentProvider interface cần thiết.
 5. Data adapters hiện thực ports, chịu trách nhiệm SQL/transaction, broker, auth verification plumbing và SePay normalization.
 6. Bootstrap là nơi wiring DI/config; domain không đọc `.env`.
-7. `apps/<service>/src/contracts` chứa schema wire riêng của service, không chia sẻ aggregate/ORM entity; `apps/<service>/src/platform` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter, database provider và các adapter kỹ thuật thuộc service đó; runtime không dùng package hạ tầng chung. Các lớp application và domain thuộc module của từng service.
+7. `apps/<service>/src/contracts` chứa schema wire riêng của service, không chia sẻ aggregate/ORM entity; `apps/<service>/src/platform` cung cấp HTTP module NestJS, guard JWT/service scope, validation pipe Zod, response interceptor, exception filter (ánh xạ `DomainError` sang `ApiError`), database provider và các adapter kỹ thuật thuộc service đó; runtime không dùng package hạ tầng chung. Các quy tắc phụ thuộc từ mục 1–6 được kiểm tra tự động qua [clean-boundaries.test.cjs](../../tests/architecture/clean-boundaries.test.cjs), và sơ đồ C4 Level 3 tương ứng được mô tả chi tiết tại [C4_COMPONENTS.md](C4_COMPONENTS.md).
 
 ### 5.2. Module theo service
 
@@ -292,6 +295,29 @@ Retry 1s, 3s, 10s, tổng tối đa 4 lần xử lý gồm lần đầu; exhaust
 
 Business reject là result, không DLQ. Schema/version không hỗ trợ là quarantine. Replay có thể có messageId mới nhưng giữ operationKey; operation payload phải khớp fingerprint. Job đối soát có budget riêng, không dừng quan sát tài chính chỉ vì một message đã DLQ.
 
+### 8.5. Runtime View tình huống lỗi: Mất kết quả `ReservationConfirmed` và tự phục hồi (`AT-27`)
+
+```mermaid
+sequenceDiagram
+    participant B as BookingRecoveryService (Watchdog)
+    participant IP as InventoryPort / InventoryHttpAdapter
+    participant I as Inventory Internal API
+    participant DB as booking_db
+    Note over B,I: Payment đã allocate, Booking đã gửi ConfirmReservation nhưng chưa nhận được event trả về trước hạn step_deadline
+    B->>DB: Quét booking_sagas có state = WAIT_CONFIRM & step_deadline <= now
+    B->>IP: getReservationStatus(reservationId, sagaId)
+    IP->>I: GET /internal/v1/inventory/reservations/:id (Service JWT)
+    alt Inventory đã commit CONFIRMED
+        I-->>IP: { intentStatus: CONFIRMED, reservation: { state: CONFIRMED, confirmedAt }, version }
+        B->>DB: BookingAggregate.confirm() + Saga COMPLETED + step INVENTORY_CONFIRM_RECONCILED
+    else Inventory đã đóng intent (CLOSED)
+        I-->>IP: { intentStatus: CLOSED }
+        B->>DB: BookingCompensationService.compensate('CONFIRM_REJECTED') + phát lệnh Refund
+    else Chưa ngã ngũ hoặc lỗi mạng tạm thời
+        B->>DB: Replay ConfirmReservation.v1 qua Outbox + dời step_deadline thêm 3s
+    end
+```
+
 ## 9. Payment adapter và đối soát
 
 Port theo nghiệp vụ chuyển khoản gồm: chuẩn bị transfer instruction, normalize/verify provider notification ở adapter boundary, list/get transactions, request/get refund. Không đặt tên `charge()` để hàm tạo QR bị hiểu thành đã debit tiền.
@@ -323,6 +349,40 @@ Readiness kiểm tra khả năng phục vụ thực tế (DB/consumer bắt bu�
 
 Local một server/broker không HA. Trong test hai Inventory instances dùng cùng DB/queue, cấu hình routing upstream cụ thể và ghi evidence instance IDs; không giả định Compose DNS tự tạo health-aware load balancer. REST read/query client có retry GET hữu hạn; mutation Saga không bị proxy retry.
 
+### 10.1. Deployment View theo `compose.yaml` thực tế
+
+```mermaid
+flowchart LR
+    Browser["Trình duyệt Customer / Admin"] -->|HTTP :3001| Web["Next.js App (apps/web)"]
+    Web -->|Rewrite /api/v1 -> :8080/:18080| Edge["Nginx Edge Container\n(edge :8080 public, :8081-:8084 internal)"]
+    SePay["SePay Sandbox"] -->|HTTPS Webhook| Edge
+
+    subgraph ComposeNet["Docker Internal Network (compose.yaml)"]
+        Edge -->|:8080 -> :3000| GW["gateway\n(booking-api-gateway)"]
+        GW -->|http://edge:8081..8084| Edge
+        Edge -->|:8081| ID["identity (:3000)"]
+        Edge -->|:8082| INV["inventory x N (:3000)"]
+        Edge -->|:8083| BK["booking (:3000)"]
+        Edge -->|:8084| PAY["payment (:3000)"]
+
+        ID & INV & BK & PAY <-->|AMQP :5672| MQ[("rabbitmq:4.2\nvol: rabbitmq-data")]
+        ID -->|identity_app role| PG[("postgres:17\nvol: postgres-data\n4 logical DBs")]
+        INV -->|inventory_app role| PG
+        BK -->|booking_app role| PG
+        PAY -->|payment_app role| PG
+        MIG["*-migrate one-shot jobs\n(identity/inventory/booking/payment)"] -.->|DDL trước khi app start| PG
+    end
+```
+
+### 10.2. Quy ước nhất quán giữa ORM và SQL chuyên biệt (Persistence Strategy)
+
+Để kiểm soát việc dự án sử dụng Prisma (`Identity`, `Payment`) và TypeORM (`Inventory`, `Booking`) cùng PostgreSQL SQL, toàn bộ truy cập dữ liệu tuân thủ 4 quy tắc:
+
+1. **Cô lập hoàn toàn trong Outbound Persistence Adapter:** Không lớp `domain/` hay `application/` nào được phép import `TypeORM`, `Prisma` hay `SqlSession`. Mọi thao tác đọc/ghi đi qua Repository Port và nhận `TransactionContext` mờ từ `UnitOfWorkPort`.
+2. **ORM cho CRUD và ánh xạ thực thể chuẩn:** Dùng Prisma Client / TypeORM Repository cho các thao tác tạo bản ghi, đọc chi tiết, phân trang thông thường và kiểm tra kiểu cột tại thời điểm biên dịch.
+3. **SQL chuyên biệt chỉ dùng cho cơ chế đồng thời cấp PostgreSQL:** Chỉ viết câu lệnh SQL trực tiếp bên trong Adapter khi cần `pg_advisory_xact_lock`, khóa thứ tự `FOR SHARE` / `FOR UPDATE SKIP LOCKED`, `SAVEPOINT` bắt vi phạm exclusion constraint `23P01` (`daterange`) hoặc hàm tổng hợp chuỗi thời gian `generate_series` cho thống kê doanh thu.
+4. **Chia sẻ chung một Transaction Context:** Mọi câu lệnh ORM (`ormManager(db)` / `paymentSession(db)`) và SQL chuyên biệt trong cùng một Use Case bắt buộc chạy trên cùng một kết nối giao dịch cục bộ cùng với bản ghi `outbox`/`inbox`.
+
 ## 11. Liên hệ kiến thức hai môn
 
 | Kiến thức | Áp dụng cụ thể |
@@ -337,33 +397,31 @@ Local một server/broker không HA. Trong test hai Inventory instances dùng c�
 | Tactics correctness/recovery | DB constraint, serialize, Outbox/Inbox, idempotency, reconciliation |
 | Arc42 / C4 / ADR | SRS goals/constraints, các view ở tài liệu này, rationale ở ADR, evidence ở acceptance |
 
-Các chủ đề trong tài liệu học như SOAP, GraphQL, gRPC, ESB hoặc registry riêng là kiến thức tham khảo, không phải thành phần triển khai. Hệ thống hiện dùng REST, RabbitMQ và DNS service names. Circuit Breaker/Bulkhead và kiến trúc nội bộ khác nhau theo service không được bổ sung vào phạm vi hiện hành.
+Các chủ đề trong tài liệu học như SOAP, GraphQL, gRPC, ESB hoặc registry riêng là kiến thức tham khảo, không phải thành phần triển khai. Hệ thống hiện dùng REST, RabbitMQ và DNS service names. Lý do đánh đổi không dùng Service Registry động và Circuit Breaker/Bulkhead nội bộ được phân tích chi tiết trong [ADR-005](../adr/ADR-005-DISCOVERY-AND-RESILIENCE-TRADEOFFS.md).
 
 ## 12. Trạng thái và khả năng kiểm chứng
 
-Backend có bootstrap, migration và Compose cho dev/test. [Hướng dẫn chạy](../DEVELOPMENT.md) mô tả setup. [Báo cáo API](../API_ACCEPTANCE_REPORT.md) ghi kết quả PostgreSQL/RabbitMQ, SePay Test Mode và benchmark.
+Backend có bootstrap, migration, Architecture Conformance Tests và Compose cho dev/test; Frontend có đầy đủ màn hình Customer/Admin cùng bộ kiểm thử Vitest + Playwright. [Hướng dẫn chạy](../DEVELOPMENT.md) mô tả setup. [Báo cáo nghiệm thu](../API_ACCEPTANCE_REPORT.md) tổng hợp bằng chứng kiểm thử toàn hệ thống.
 
-## 13. Bản đồ hồ sơ arc42 cần hoàn thiện cùng triển khai
+## 13. Hồ sơ kiến trúc chuẩn arc42 (12 phần hoàn chỉnh)
 
-| Phần arc42 | Nơi đang có nội dung / việc cần bổ sung |
+| Phần arc42 | Nội dung và tài liệu chuẩn hóa trong kho mã |
 | --- | --- |
-| 1. Introduction and goals | SRS 1, NFR/QA scenarios; cập nhật rubric xác nhận |
-| 2. Constraints | SRS 2/11/12 và stack |
-| 3. Context and scope | C4 L1 mục 2, actors/ownership trong SRS |
-| 4. Solution strategy | Quyết định chính và ADR-001–004 |
-| 5. Building blocks | C4 L2, feature module boundaries; bổ sung component view theo code thực |
-| 6. Runtime view | Sequence success/refund ở đây, decline ở SRS; bổ sung restart/unknown bằng evidence |
-| 7. Deployment view | Mục 10; sau code thêm port/network/volume diagram theo Compose thực |
-| 8. Cross-cutting concepts | Auth, idempotency, contracts, Outbox/Inbox, money/date, observability |
-| 9. Architecture decisions | docs/adr, quyết định thiết kế và đánh đổi; phân biệt với kết quả triển khai |
-| 10. Quality requirements | NFR-01–24 và acceptance matrix |
-| 11. Risks and technical debt | SRS 12.2, giới hạn sandbox/single-machine; cập nhật vấn đề đo được |
-| 12. Glossary | SRS 4 và định nghĩa IDs/command/result trong contracts |
-
-Bản đồ này tổ chức hồ sơ kiến trúc, không khẳng định hồ sơ cuối kỳ hoặc implementation đã hoàn thành.
+| **1. Introduction and goals** | Mục tiêu nghiệp vụ đặt phòng một cơ sở, 2 vai trò (`CUSTOMER`, `ADMIN`) và các kịch bản chất lượng NFR-01–24 tại [SRS mục 1 & 10](../requirements/SRS.md). |
+| **2. Constraints** | Độc lập build/deploy/DB giữa các microservice, không dùng workspace runtime chung, tiền nguyên đồng `VND` (`BigInt`), múi giờ cơ sở `Asia/Ho_Chi_Minh` ([SRS mục 2 & 11](../requirements/SRS.md), [isolation.test.cjs](../../tests/architecture/isolation.test.cjs)). |
+| **3. Context and scope** | Sơ đồ C4 Level 1 (Mục 2 ở trên): ranh giới giữa Customer, Admin, Nền tảng đặt phòng và cổng thanh toán ngoài SePay/Ngân hàng. |
+| **4. Solution strategy** | Microservices + Clean/Hexagonal bên trong từng service phức tạp + Saga Orchestration + Outbox/Inbox + PostgreSQL `daterange` constraint ([ADR-001](../adr/ADR-001-SERVICE-BOUNDARIES.md)–[ADR-005](../adr/ADR-005-DISCOVERY-AND-RESILIENCE-TRADEOFFS.md)). |
+| **5. Building block view** | C4 Level 2 (Mục 3 ở trên) và **C4 Level 3 Component View** chi tiết cho `Booking`, `Inventory`, `Payment` tại [C4_COMPONENTS.md](C4_COMPONENTS.md). |
+| **6. Runtime view** | Luồng thanh toán SePay thành công (Mục 8.2), luồng hoàn tiền khi giữ phòng đã đóng (Mục 8.3), và luồng tự phục hồi khi mất thông điệp `ReservationConfirmed` (Mục 8.5). |
+| **7. Deployment view** | Cấu trúc container, cổng nội bộ Nginx (`8080`–`8084`), job migrate và volume bền theo `compose.yaml` (Mục 10 & 10.1). |
+| **8. Cross-cutting concepts** | Xác thực JWT/JWKS + Service Token, HTTP Idempotency, Outbox/Inbox + Parity Test ([platform-parity.test.cjs](../../tests/architecture/platform-parity.test.cjs)), đồng bộ OpenAPI (`pnpm run contracts:sync`), và quy ước Persistence ORM vs SQL (Mục 10.2). |
+| **9. Architecture decisions** | Bộ 5 quyết định kiến trúc từ [ADR-001 đến ADR-005](../adr/README.md). |
+| **10. Quality requirements** | Ma trận nghiệm thu `AT-01`–`AT-66` tại [ACCEPTANCE.md](../requirements/ACCEPTANCE.md) và số đo benchmark p50/p95/p99 tại [API_ACCEPTANCE_REPORT.md](../API_ACCEPTANCE_REPORT.md). |
+| **11. Risks and technical debt** | (1) Triển khai local dùng 1 PostgreSQL server & 1 RabbitMQ node (chưa HA đa máy chủ); (2) Topology định vị phụ thuộc cấu hình DNS/Nginx tĩnh ([ADR-005](../adr/ADR-005-DISCOVERY-AND-RESILIENCE-TRADEOFFS.md)); (3) Ba service giữ bản sao `platform/messaging.ts` để đảm bảo độc lập build, được kiểm soát chống lệch bằng test tự động `platform-parity.test.cjs`; (4) `apps/web` chạy độc lập (local/Vercel) qua biến `API_GATEWAY_URL`, chưa đóng gói vào `compose.yaml` của cụm backend. |
+| **12. Glossary** | **QuoteSnapshot:** bản chụp giá và kỳ lưu trú bất biến có TTL 120s; **Hold:** giữ phòng tạm 600s bảo vệ bởi `daterange` `[)`; **ReservationIntent:** bản ghi giữ dấu idempotency/tombstone chặn Hold muộn sau khi đã Release; **Attempt:** phiên hướng dẫn chuyển khoản gắn mã `BKxxxxxxxx`; **Canonical Receipt & Alias:** khoản thu chuẩn hóa đối chiếu giữa Webhook ID và API UUID; **ReservationClosedProof:** bằng chứng có thẩm quyền từ Inventory xác nhận phòng không còn hiệu lực trước khi phát lệnh hoàn tiền. |
 
 ## Lịch công khai và frontend hiện tại
 
 Inventory Availability đọc snapshot REPEATABLE READ từ rooms/reservations của chính Inventory, chiếu AVAILABLE/HELD/BOOKED cho khoảng [fromDate,toDate), tối đa 42 đêm, 20 phòng/trang. Loại hold hết hạn, không trả booking/reservation ID hay PII; Gateway chỉ route. Calendar này khác calendar Admin có reference chi tiết. FE chọn tuần/tháng bằng URL, polling 30 giây; ô trống không bảo đảm phòng được giữ trước khi Saga cấp hold.
 
-Danh sách phòng dùng RTK Query infinite query pageSize=4, giữ các trang đã tải, nút Xem thêm khi còn dữ liệu. Customer đã có màn nghiệp vụ; Admin hiện thao tác qua API. Thương hiệu/ảnh FE không phải seed database: clone mới vẫn có hai phòng trong migration Inventory.
+Danh sách phòng dùng RTK Query infinite query pageSize=4, giữ các trang đã tải, nút Xem thêm khi còn dữ liệu. Cả Customer và Admin đều đã có đầy đủ màn hình nghiệp vụ trong `apps/web` (8 phân khu quản trị tại `/admin/*`) cùng bộ kiểm thử tự động Vitest và Playwright. Thương hiệu/ảnh FE không phải seed database: clone mới vẫn có hai phòng trong migration Inventory.
