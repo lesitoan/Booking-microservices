@@ -1,82 +1,38 @@
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
+import { CancelBookingUseCase } from '../../application/use-cases/cancel-booking.use-case';
+import { CreateBookingUseCase } from '../../application/use-cases/create-booking.use-case';
+import { PayBookingUseCase } from '../../application/use-cases/pay-booking.use-case';
+import { QueryBookingsUseCase } from '../../application/use-cases/query-bookings.use-case';
 import type { bookingSearch, cancellation, createBooking } from '../../contracts/booking';
-import { transaction } from '../../platform/db';
-import { idempotent, type MutationContext } from '../../platform/idempotency';
-import { delayBookingResponse } from '../../platform/faults';
-import { BookingWorkflowService } from '../workflow/booking-workflow.service';
+import type { MutationContext } from '../../platform/idempotency';
 
 @Injectable()
 export class BookingsService {
-  constructor(private readonly bookings: BookingWorkflowService) {}
+  constructor(
+    private readonly createBooking: CreateBookingUseCase,
+    private readonly payBooking: PayBookingUseCase,
+    private readonly cancelBooking: CancelBookingUseCase,
+    private readonly queryBookings: QueryBookingsUseCase,
+  ) {}
 
-  async create(input: z.infer<typeof createBooking>, context: MutationContext) {
-    const result = await transaction(this.bookings.pool, (db) =>
-      idempotent(
-        db,
-        {
-          ...context,
-          operation: 'createBooking',
-        },
-        input,
-        async () => ({
-          status: 202,
-          data: await this.bookings.create(
-            db,
-            context.actorId,
-            input.quoteId,
-            context.correlationId,
-          ),
-        }),
-      ),
-    );
-    await delayBookingResponse(this.bookings.pool, input.quoteId);
-    return result;
+  create(input: z.infer<typeof createBooking>, context: MutationContext) {
+    return this.createBooking.execute(input, context);
   }
+
   pay(id: string, input: Record<string, never>, context: MutationContext) {
-    return transaction(this.bookings.pool, (db) =>
-      idempotent(
-        db,
-        {
-          ...context,
-          operation: 'payBooking',
-          resource: id,
-        },
-        input,
-        async () => ({
-          status: 202,
-          data: await this.bookings.pay(db, id, context.actorId, context.correlationId),
-        }),
-      ),
-    );
+    return this.payBooking.execute(id, input, context);
   }
+
   cancel(id: string, input: z.infer<typeof cancellation>, context: MutationContext) {
-    return transaction(this.bookings.pool, (db) =>
-      idempotent(
-        db,
-        {
-          ...context,
-          operation: 'cancelBooking',
-          resource: id,
-        },
-        input,
-        async () => ({
-          status: 202,
-          data: await this.bookings.cancel(
-            db,
-            id,
-            context.actorId,
-            input.reason,
-            context.correlationId,
-          ),
-        }),
-      ),
-    );
+    return this.cancelBooking.execute(id, input, context);
   }
+
   list(owner: string, query: z.infer<typeof bookingSearch>) {
-    return this.bookings.list(owner, query);
+    return this.queryBookings.list(owner, query);
   }
+
   detail(id: string, owner?: string) {
-    return this.bookings.detail(id, owner);
+    return this.queryBookings.detail(id, owner);
   }
 }

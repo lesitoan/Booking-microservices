@@ -1,12 +1,19 @@
-import { Body, Controller, Injectable, Param, Put, UseGuards, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Injectable,
+  Param,
+  Put,
+  UseGuards,
+  type CanActivate,
+  type ExecutionContext,
+} from '@nestjs/common';
 import type { z } from 'zod';
 import { accountGateChange } from '../../contracts/booking';
 import { uuid } from '../../contracts/http';
 import { requireIdentityGate } from '../../platform/auth';
-import { transaction } from '../../platform/db';
 import { ContractPipe } from '../../platform/nest-http';
-import { setOwnerGate } from '../workflow/account-booking-gate';
-import { BookingWorkflowService } from '../workflow/booking-workflow.service';
+import { StayOperationsService } from './stay-operations.service';
 
 @Injectable()
 export class IdentityGateGuard implements CanActivate {
@@ -19,13 +26,13 @@ export class IdentityGateGuard implements CanActivate {
 @Controller('internal/v1/booking/account-gates')
 @UseGuards(IdentityGateGuard)
 export class AccountGateController {
-  constructor(private readonly workflow: BookingWorkflowService) {}
+  constructor(private readonly stays: StayOperationsService) {}
 
   @Put(':id')
   update(
     @Param('id', new ContractPipe(uuid)) ownerId: string,
     @Body(new ContractPipe(accountGateChange)) input: z.infer<typeof accountGateChange>,
   ) {
-    return transaction(this.workflow.pool, (db) => setOwnerGate(db, ownerId, input.version, input.blocked));
+    return this.stays.updateAccountGate(ownerId, input.version, input.blocked);
   }
 }
