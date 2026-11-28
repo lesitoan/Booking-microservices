@@ -20,6 +20,8 @@ export type TransferConfiguration = {
   account: string;
 };
 
+export type PrepareRejectionReason = 'ATTEMPT_CLOSED' | 'DEADLINE_EXPIRED' | 'INVALID_SNAPSHOT';
+
 export function disposition(
   transfer: Transfer,
   config: TransferConfiguration,
@@ -51,4 +53,37 @@ export function disposition(
   )
     return 'LATE_PAYMENT';
   return 'ALLOCATED';
+}
+
+export class PaymentAttemptPolicy {
+  static evaluatePrepare(input: {
+    instructionsClosed: boolean;
+    now: Date;
+    holdExpiresAtIso: string;
+    commandDeadlineIso: string;
+    providerMode: PaymentMode;
+  }): PrepareRejectionReason | undefined {
+    if (input.instructionsClosed) return 'ATTEMPT_CLOSED';
+    if (
+      input.now.getTime() >=
+      Math.min(Date.parse(input.holdExpiresAtIso), Date.parse(input.commandDeadlineIso))
+    ) {
+      return 'DEADLINE_EXPIRED';
+    }
+    if (input.providerMode === 'disabled') return 'INVALID_SNAPSHOT';
+    return undefined;
+  }
+
+  static canDisplayInstructions(input: {
+    instructionsClosed: boolean;
+    state: string;
+    deadline: Date;
+    now: Date;
+  }): boolean {
+    return (
+      !input.instructionsClosed &&
+      ['AWAITING_TRANSFER', 'REVIEW_REQUIRED'].includes(input.state) &&
+      input.deadline.getTime() > input.now.getTime()
+    );
+  }
 }
