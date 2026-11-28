@@ -19,6 +19,10 @@ export async function run(
   });
   const server = app.getHttpAdapter().getInstance();
   server.disable('x-powered-by');
+  if (name === 'api-gateway') {
+    const proxies = process.env.GATEWAY_TRUSTED_PROXIES?.split(',').map(value => value.trim()).filter(Boolean);
+    server.set('trust proxy', proxies?.length ? proxies : false);
+  }
   app.use(correlation);
   app.use((_request: express.Request, response: express.Response, next: express.NextFunction) => {
     response.set('X-Service-Instance', hostname());
@@ -35,6 +39,8 @@ export async function run(
           method: request.method,
           correlationId: response.get('X-Correlation-Id'),
           outcome: response.statusCode,
+          clientIp: response.locals.clientIp,
+          rateLimitGroup: response.locals.rateLimitGroup,
           durationMs: Number((performance.now() - started).toFixed(2)),
         }) + '\n',
       );

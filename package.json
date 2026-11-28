@@ -16,6 +16,7 @@
     "dev:remote": "node infra/run-remote.mjs",
     "identity:create-admin": "node infra/create-dev-admin.mjs",
     "test:integration": "node --env-file=config/test/.env --env-file=config/test/.env.identity --env-file=config/test/.env.payment --test --test-concurrency=1 tests/integration/backend.e2e.cjs tests/integration/orm.e2e.cjs",
+    "test:rate-limit": "node --test tests/integration/rate-limit.e2e.cjs",
     "test:concurrency": "node --env-file=config/test/.env tests/concurrency/holds.cjs",
     "test:scaling": "node --env-file=config/test/.env tests/scaling/replicas.cjs"
   },

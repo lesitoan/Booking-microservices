@@ -38,7 +38,7 @@ export const infrastructureKeys = {
 
 export const topologyKeys = [
   'COMPOSE_PROFILES', 'COMPOSE_PROJECT_NAME', 'GATEWAY_PORT', 'RABBITMQ_HOSTNAME',
-  'SERVICE_ENV_DIR', 'REMOTE_CA_FILE', ...Object.keys(composeEnvFiles),
+  'SERVICE_ENV_DIR', 'REMOTE_CA_FILE', 'EDGE_TRUSTED_PROXY', 'GATEWAY_PROXY_CIDRS', ...Object.keys(composeEnvFiles),
   'IDENTITY_IMAGE_TAG', 'INVENTORY_IMAGE_TAG', 'BOOKING_IMAGE_TAG', 'PAYMENT_IMAGE_TAG', 'GATEWAY_IMAGE_TAG',
 ];
 

@@ -2,6 +2,7 @@ import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { configuredGatewayOriginList, profile, services, serviceUrl } from '../../platform/config';
 import { ApiError } from '../../platform/http';
+import { clientAddress, forwardingSecret } from '../../platform/client-address';
 import { actor } from '../../platform/auth';
 import { upstreamFor } from './routes';
 
@@ -28,6 +29,7 @@ const originHeaders =
 export class GatewayService implements OnModuleDestroy {
   private readonly urls = new Map(services.map((service) => [service, serviceUrl(service)]));
   private readonly origins = configuredGatewayOriginList();
+  private readonly ipSecret = forwardingSecret();
   private readonly budget =
     profile() === 'test' && process.env.GATEWAY_STANDARD_RATE !== 'true'
       ? { auth: 500, session: 200, booking: 200, write: 6000, read: 30000, webhook: 600 }
@@ -101,8 +103,14 @@ export class GatewayService implements OnModuleDestroy {
             : request.method === 'GET'
               ? 'read'
               : 'write';
-    const principal = bookingMutation ? await actor(request) : undefined;
-    const key = (principal?.id ?? request.socket.remoteAddress ?? 'unknown') + ':' + group;
+    const address = clientAddress(request, this.ipSecret);
+    const publicRoute = (sessionAuth && path !== '/api/v1/auth/password') || webhook ||
+      (request.method === 'GET' && service === 'inventory' && !path.startsWith('/api/v1/admin/')) ||
+      path === '/api/v1/auth/.well-known/jwks.json';
+    const principal = publicRoute ? undefined : await actor(request);
+    const key = (principal ? 'user:' + principal.id : 'ip:' + address.ip) + ':' + group;
+    response.locals.clientIp = address.ip;
+    response.locals.rateLimitGroup = group;
     const now = Date.now();
     let bucket = this.limits.get(key);
     if (!bucket || bucket.until <= now) {
@@ -118,6 +126,8 @@ export class GatewayService implements OnModuleDestroy {
 
     const headers = new Headers();
     headers.set('X-Correlation-Id', response.locals.correlationId);
+    headers.set('X-Forwarded-For', address.ip);
+    headers.set('X-Forwarded-Proto', address.protocol);
     for (const name of forwardHeaders) {
       if (webhook && !['content-type', 'authorization'].includes(name)) continue;
       const value = request.get(name);
@@ -133,7 +143,6 @@ export class GatewayService implements OnModuleDestroy {
         const entry = request.get(name);
         if (entry) headers.set(name, entry);
       }
-      headers.set('X-Forwarded-Proto', request.secure ? 'https' : 'http');
     }
 
     const body: Buffer | undefined = Buffer.isBuffer(request.body) ? request.body : undefined;

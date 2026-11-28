@@ -67,6 +67,24 @@ docker compose --env-file config/test/.env up -d --wait --scale identity=2 --sca
 
 Nginx dùng Docker DNS để cập nhật địa chỉ replica và round-robin HTTP; chỉ cổng của Nginx được bind ra máy. RabbitMQ chia command/result cho consumer; state, inbox/outbox, lease và khóa đặt phòng nằm ở database, không dùng mutex RAM để đảm bảo nghiệp vụ. Proxy không tự retry mutation. Khi tắt đột ngột một replica, có thể có request lỗi trong lúc Docker DNS/Nginx cập nhật; kiểm thử yêu cầu routing hồi phục trong 20 giây và sau đó 12 request liên tiếp thành công. Rate budget trong Gateway hiện áp dụng theo replica; khi public nhiều Gateway cần cấu hình quota tổng tại ingress/API management theo tải thực tế.
 
+## IP khách và rate limit
+
+Gateway tính quota theo 60 giây cho từng nhóm. Quota chuẩn là auth 10, session 120, booking 30, write 500, read 1800, webhook 600. Profile test dùng quota test hiện có; đặt GATEWAY_STANDARD_RATE=true để đo quota chuẩn. Bộ đếm nằm trong RAM từng Gateway replica.
+
+API yêu cầu đăng nhập xác minh JWT rồi dùng userId làm khóa, gồm đọc booking, báo giá, Payment, hồ sơ và admin. API công khai, đăng nhập/đăng ký, refresh/logout và webhook dùng IP đã xác thực. Đổi mật khẩu dùng userId với nhóm auth. Các API trong cùng một nhóm cộng chung quota của user/IP đó. Booking và Payment polling nhanh nhất 2 giây, khoảng 60 request/phút cho hai truy vấn, có dư địa trên ba lần trong read 1800. Refresh tự động có quota session 120; thao tác kiểm tra thanh toán cách nhau ít nhất 30 giây, thuộc write 500.
+
+Next.js giữ rewrites hiện có và ký IP trong src/proxy.ts trước khi chuyển /api/v1. Đặt WEB_IP_FORWARDING_SECRET giống nhau trong env Gateway và env server của web, tối thiểu 32 ký tự ngẫu nhiên. Vercel yêu cầu secret này. Proxy dùng X-Forwarded-For do Vercel ghi đè ở ingress; khi chạy web dev local, địa chỉ là 127.0.0.1. Header chữ ký do người gọi gửi sẽ được ghi đè. Chữ ký HMAC ràng buộc IP, timestamp, method, đường dẫn/query và protocol, có hiệu lực 60 giây. Secret chỉ nằm phía server. Khi cập nhật, cấu hình Gateway trước rồi mới cập nhật web.
+
+Với request gọi trực tiếp API, Nginx EC2 cần include infra/nginx/cloudflare-real-ip.conf trong virtual host Booking và cập nhật dải IP từ nguồn Cloudflare trước khi deploy. Trong location chuyển tới edge, ghi đè X-Forwarded-For bằng $remote_addr sau real-ip và X-Forwarded-Proto bằng $scheme. Header CF-Connecting-IP chỉ được tin khi socket đến từ dải Cloudflare. Giữ HTTPS/certificate và các header proxy khác của virtual host đang chạy.
+
+Trong file env topology của Compose, đặt EDGE_TRUSTED_PROXY là IP/CIDR của host ingress nhìn từ container edge, ưu tiên một địa chỉ /32 hoặc /128. Xác định bằng network thực tế và access log edge. Giá trị mặc định 127.0.0.1 phù hợp khi edge nhận trực tiếp traffic local và tự bỏ qua X-Forwarded-For từ bên ngoài. Edge dùng Nginx envsubst với biến này khi khởi động; thay giá trị cần recreate edge. Chỉ cổng edge được publish trên loopback.
+
+Gateway Docker tin các proxy trong private network qua GATEWAY_TRUSTED_PROXIES=uniquelocal; có thể thu hẹp bằng GATEWAY_PROXY_CIDRS trong env topology. Khi chạy Gateway bằng terminal, khai báo GATEWAY_TRUSTED_PROXIES với các proxy cụ thể trong env service, hoặc để trống để lấy IP socket. Cổng Gateway chỉ truy cập từ proxy được tin cậy. Gateway không đọc trực tiếp header Cloudflare từ người gọi.
+
+Gateway ghi clientIp và rateLimitGroup vào log HTTP cùng correlationId. Khi vượt quota, trả 429 RATE_LIMITED và Retry-After. Kiểm thử chữ ký Next.js, quota, tách IP/user, IPv6 và chống giả mạo qua `npm run test:rate-limit` sau khi build Gateway và cài dependencies của web/Gateway.
+
+Nguồn kỹ thuật [Vercel request headers](https://vercel.com/docs/headers/request-headers), [Express proxy trust](https://expressjs.com/en/guide/behind-proxies/), [Cloudflare IPv4](https://www.cloudflare.com/ips-v4), [Cloudflare IPv6](https://www.cloudflare.com/ips-v6).
+
 ## Cấu hình phát triển với hạ tầng remote
 
 Mỗi service sở hữu đầy đủ `apps/<service>/.env.dev`, có cùng danh sách biến với `.env.example`. API và migration dùng chung một `*_DATABASE_URL` trong `.env.dev`; không có file `.env.migration` hay URL migration riêng. Mỗi service vẫn sở hữu một database/tài khoản riêng với đủ quyền DDL và đọc/ghi dữ liệu. Gateway không giữ cấu hình chung của backend khác.

@@ -55,7 +55,10 @@ services:
       options: { max-size: "5m", max-file: "2" }
     image: nginx:1.28-alpine
     restart: unless-stopped
-    volumes: [./infra/nginx/services.conf:/etc/nginx/conf.d/default.conf:ro]
+    volumes: [./infra/nginx/services.conf:/etc/nginx/templates/default.conf.template:ro]
+    environment:
+      EDGE_TRUSTED_PROXY: ${EDGE_TRUSTED_PROXY:-127.0.0.1}
+      NGINX_ENVSUBST_FILTER: ^EDGE_TRUSTED_PROXY$
     ports: ["127.0.0.1:${GATEWAY_PORT:-8080}:8080"]
     healthcheck:
       test: [CMD, nginx, -t]
@@ -149,6 +152,7 @@ services:
     env_file: ${GATEWAY_ENV_FILE:-./apps/api-gateway/.env.dev}
     environment:
       <<: *container-network
+      GATEWAY_TRUSTED_PROXIES: ${GATEWAY_PROXY_CIDRS:-uniquelocal}
       INVENTORY_URL: http://edge:8082
       BOOKING_URL: http://edge:8083
       PAYMENT_URL: http://edge:8084
