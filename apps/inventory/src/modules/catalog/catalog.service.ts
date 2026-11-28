@@ -10,17 +10,12 @@ import type {
   updatePrices,
 } from '../../contracts/inventory';
 import { transaction } from '../../platform/db';
-import { ApiError } from '../../platform/http';
 import { idempotent, type MutationContext } from '../../platform/idempotency';
-import { adminRangeMaxNights, daysBetween } from '../../domain/catalog';
+import { assertAdminDateRange } from '../../domain/catalog';
 import { CatalogRepository, property, room } from './catalog.repository';
 import { QuotesService } from '../quotes/quotes.service';
 
-function validateRange(range: { fromDate: string; toDate: string }): void {
-  const length = daysBetween(range.fromDate, range.toDate);
-  if (length < 1 || length > adminRangeMaxNights)
-    throw new ApiError(422, 'INVALID_STAY', 'Expected a range of 1 to 90 days.');
-}
+const validateRange = assertAdminDateRange;
 
 @Injectable()
 export class CatalogService {

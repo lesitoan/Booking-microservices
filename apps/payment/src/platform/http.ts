@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { uuid, type ListMeta } from '../contracts/http';
+import { DomainError } from '../domain/errors';
 
 export class ApiError extends Error {
   constructor(
@@ -41,6 +42,8 @@ export function errorResponse(
   let problem: ApiError;
   if (error instanceof ApiError) {
     problem = error;
+  } else if (error instanceof DomainError) {
+    problem = new ApiError(error.status, error.code, error.message);
   } else if (
     typeof error === 'object' &&
     error &&

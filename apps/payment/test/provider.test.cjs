@@ -63,3 +63,15 @@ test("sandbox requires webhook credentials rather than accepting empty configura
   delete process.env.SEPAY_WEBHOOK_KEY;
   assert.throws(() => providerSetup(), /SEPAY_WEBHOOK_KEY/);
 });
+
+test("an existing payable attempt preserves the instruction shape when the provider is disabled", () => {
+  configure("disabled");
+  const provider = providerSetup();
+  const deadline = new Date("2026-12-20T10:00:00Z");
+  assert.equal(provider.authenticates("Apikey unit-only-test-key"), false);
+  assert.deepEqual(provider.instruction("500000", "BK00001234", deadline), {
+    bankName: "", accountNumber: "", amount: "500000", currency: "VND",
+    paymentCode: "BK00001234", deadline: deadline.toISOString(),
+    qrUrl: "https://vietqr.app/img?acc=&bank=&amount=500000&des=BK00001234",
+  });
+});

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PaymentAttemptPolicy } from '../../domain/payment';
 import { ApiError } from '../../platform/http';
 import { PaymentDatabase } from '../database/payment-database';
 import type { ProviderSetup } from '../providers/sepay-provider';
@@ -67,10 +68,12 @@ export class PaymentReader {
                 refund,
               }];
             });
-        const canPay =
-          !intent.instructionsClosed &&
-          ['AWAITING_TRANSFER', 'REVIEW_REQUIRED'].includes(attempt.state) &&
-          attempt.deadline.getTime() > Date.now();
+        const canPay = PaymentAttemptPolicy.canDisplayInstructions({
+          instructionsClosed: intent.instructionsClosed,
+          state: attempt.state,
+          deadline: attempt.deadline,
+          now: new Date(),
+        });
         return {
           environment: provider.mode,
           attemptId: id,
